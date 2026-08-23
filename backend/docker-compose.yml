@@ -1,30 +1,66 @@
 version: '3.8'
 
 services:
+
   postgres-auth:
     image: postgres:16-alpine
     container_name: finpay-postgres-auth
+
     environment:
       POSTGRES_DB: finpay_auth_db
       POSTGRES_USER: finpay_user
       POSTGRES_PASSWORD: "0000"
+
     ports:
       - "5434:5432"
+
     volumes:
       - auth_db_data:/var/lib/postgresql/data
+
+    networks:
+      - finpay-network
+
 
   postgres-wallet:
     image: postgres:16-alpine
     container_name: finpay-postgres-wallet
+
     environment:
       POSTGRES_DB: finpay_wallet_db
       POSTGRES_USER: finpay_user
       POSTGRES_PASSWORD: "0000"
+
     ports:
       - "5435:5432"
+
     volumes:
       - wallet_db_data:/var/lib/postgresql/data
+
+    networks:
+      - finpay-network
+
+
+  payment-db:
+    image: postgres:16-alpine
+    container_name: finpay-payment-db
+    environment:
+      POSTGRES_DB: finpay_payment_db
+      POSTGRES_USER: finpay_user
+      POSTGRES_PASSWORD: "0000"
+    ports:
+      - "5436:5432"
+    volumes:
+      - payment_db_data:/var/lib/postgresql/data
+    networks:
+      - finpay-network
 
 volumes:
   auth_db_data:
   wallet_db_data:
+  transaction_db_data:
+  payment_db_data:
+
+
+networks:
+  finpay-network:
+    driver: bridge

@@ -52,10 +52,17 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         }
 
         Claims claims = jwtUtil.extractAllClaims(token);
-        String userId = claims.getSubject();
-        String email = claims.get("email", String.class);
 
-        // 4. Wrap request to inject user claims as headers for downstream services
+        // FIX: Extract userId from custom claim "userId", fallback to subject if needed
+        String userId = claims.get("userId", String.class);
+        if (userId == null) {
+            userId = claims.getSubject();
+        }
+        String email = claims.get("email", String.class);
+        if (email == null) {
+            email = claims.getSubject();
+        }
+
         HeaderMapRequestWrapper requestWrapper = new HeaderMapRequestWrapper(request);
         if (userId != null) {
             requestWrapper.addHeader("X-User-Id", userId);
@@ -63,8 +70,6 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         if (email != null) {
             requestWrapper.addHeader("X-User-Email", email);
         }
-
-        filterChain.doFilter(requestWrapper, response);
     }
 
     private void sendUnauthorizedError(HttpServletResponse response, String message) throws IOException {
