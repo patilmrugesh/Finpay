@@ -4,31 +4,34 @@ server:
 spring:
   application:
     name: api-gateway
-  cloud:
-    gateway:
-      server:
-        webmvc:
-          routes:
-            - id: auth-service
-              uri: http://localhost:8082
-              predicates:
-                - Path=/api/auth/**
-              filters:
-                - AddRequestHeader=X-Internal-Gateway-Token, finpay-internal-secret-key-2026
 
-            - id: wallet-service
-              uri: http://localhost:8084
-              predicates:
-                - Path=/api/wallet/**
-              filters:
-                - AddRequestHeader=X-Internal-Gateway-Token, finpay-internal-secret-key-2026
+logging:
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss} [%thread] [%X{correlationId:-NO-TRACE}] %-5level %logger{36} - %msg%n"
 
-            - id: payment-service
-              uri: http://localhost:8086
-              predicates:
-                - Path=/api/payments/**
-              filters:
-                - AddRequestHeader=X-Internal-Gateway-Token, finpay-internal-secret-key-2026
+resilience4j:
+  circuitbreaker:
+    instances:
+      walletCircuitBreaker:
+        sliding-window-size: 10
+        permitted-number-of-calls-in-half-open-state: 3
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10000ms
+        register-health-indicator: true
+      paymentCircuitBreaker:
+        sliding-window-size: 10
+        permitted-number-of-calls-in-half-open-state: 3
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10000ms
+        register-health-indicator: true
 
-jwt:
-  secret: 404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970
+  ratelimiter:
+    instances:
+      authRateLimiter:
+        limit-for-period: 5
+        limit-refresh-period: 10s
+        timeout-duration: 0ms
+      paymentRateLimiter:
+        limit-for-period: 3
+        limit-refresh-period: 10s
+        timeout-duration: 0ms
