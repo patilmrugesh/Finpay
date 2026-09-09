@@ -1,146 +1,628 @@
 # 💳 FinPay — Distributed Digital Wallet & Payment Platform
 
-FinPay is a distributed digital wallet and payment platform built using **Java 21, Spring Boot, PostgreSQL, Docker, Kafka, and Angular**.
+**FinPay** is a distributed digital wallet and payment platform built with **Java 21, Spring Boot 3, PostgreSQL, Docker, Spring Cloud Gateway, OpenFeign, Resilience4j, Spring Security, JWT, and Angular**.
 
-The project follows a **microservices architecture** with strict **database-per-service isolation** and unified routing through an **API Gateway**.
+The project is designed as a production-oriented microservices system that demonstrates:
+
+* 🔐 Perimeter security and JWT authentication
+* 💰 Digital wallet and payment processing
+* 🔄 Transactional idempotency
+* ⚡ Circuit breakers and rate limiting
+* 🔒 Database-per-service isolation
+* 🧵 Distributed request correlation and tracing
+* 🔐 Optimistic locking for concurrent wallet operations
+* 🐘 PostgreSQL with Flyway migrations
+* 🐳 Docker-based database infrastructure
+* 🧩 Service-to-service communication using OpenFeign
+
+> **Project status:** Backend services are operational. Angular frontend is planned/in development.
 
 ---
 
-## 📢 Team Handover & Latest Progress
+## 📑 Table of Contents
 
-> **For Collaborators / Teammates**
->
-> The following components are currently implemented and working:
->
-> ### 🚀 Completed
->
-> **1. End-to-End Integration**
->
-> * `auth-service`, `wallet-service`, and `api-gateway` are fully functional.
-> * All services are connected to their respective PostgreSQL Docker instances.
->
-> **2. Port & Secret Alignment**
->
-> * **API Gateway:** `8083`
-> * **Auth Service:** `8082` → PostgreSQL `5434`
-> * **Wallet Service:** `8084` → PostgreSQL `5435`
-> * Local PostgreSQL credentials are standardized:
->
->   * Username: `finpay_user`
->   * Password: `0000`
->
-> **3. Perimeter Security**
->
-> * Direct requests to downstream services are blocked with `403 Forbidden`.
-> * All external requests must go through the API Gateway on port `8083`.
-> * The Gateway appends the internal gateway token before forwarding requests.
->
-> **4. Auto-Wallet Provisioning**
->
-> * When a new user's balance is checked, the Wallet Service automatically creates an active INR wallet with a `0.00` balance if one does not already exist.
->
-> **5. Concurrency & Locking**
->
-> * Optimistic locking and transactional isolation are implemented for wallet deposit, withdrawal, and ledger operations.
+* [Architecture](#-architecture)
+* [Services](#-services)
+* [Technology Stack](#-technology-stack)
+* [Core Features](#-core-features)
+* [Security Architecture](#-security-architecture)
+* [Database Architecture](#-database-architecture)
+* [Project Structure](#-project-structure)
+* [Prerequisites](#-prerequisites)
+* [Getting Started](#-getting-started)
+* [API Usage](#-api-usage)
+* [Testing Fault Tolerance](#-testing-fault-tolerance)
+* [Idempotency](#-idempotency)
+* [Distributed Tracing](#-distributed-tracing)
+* [Concurrency Control](#-concurrency-control)
+* [Engineering Guidelines](#-engineering-guidelines)
+* [Roadmap](#-roadmap)
+* [Future Improvements](#-future-improvements)
 
 ---
 
 # 🏗️ Architecture
 
+FinPay follows a **microservices architecture** with strict database isolation.
+
+All external requests must enter through the **API Gateway**. Internal services reject requests that do not contain the gateway's internal authentication token.
+
 ```text
-                         ┌──────────────┐
-                         │    Angular   │
-                         │    :4200     │
-                         └──────┬───────┘
-                                │
-                                ▼
-                         ┌──────────────┐
-                         │ API Gateway  │
-                         │    :8083     │
-                         └──────┬───────┘
-                                │
-                  Adds X-Internal-Gateway-Token
-                                │
-                 ┌──────────────┴──────────────┐
-                 ▼                             ▼
-          ┌────────────┐                ┌────────────┐
-          │    Auth    │                │   Wallet   │
-          │   :8082    │                │   :8084    │
-          └─────┬──────┘                └─────┬──────┘
-                │                             │
-                ▼                             ▼
-            Auth DB                      Wallet DB
-             :5434                         :5435
+                         ┌──────────────────┐
+                         │     Angular      │
+                         │      :4200       │
+                         └────────┬─────────┘
+                                  │
+                                  │ HTTP
+                                  ▼
+                    ┌───────────────────────────┐
+                    │       API Gateway         │
+                    │          :8083            │
+                    │                           │
+                    │ • JWT Validation          │
+                    │ • Request Routing         │
+                    │ • Rate Limiting           │
+                    │ • Circuit Breakers         │
+                    │ • Correlation IDs         │
+                    └─────────────┬─────────────┘
+                                  │
+                     X-Internal-Gateway-Token
+                     X-Correlation-ID
+                                  │
+             ┌────────────────────┼────────────────────┐
+             │                    │                    │
+             ▼                    ▼                    ▼
+     ┌──────────────┐     ┌──────────────┐     ┌──────────────┐
+     │ Auth Service │     │Wallet Service│     │Payment Service│
+     │    :8082     │     │    :8084     │◄────│    :8086      │
+     │              │     │              │     │               │
+     │ • Register   │     │ • Balance    │     │ • Payments    │
+     │ • Login      │     │ • Deposit    │     │ • Charges     │
+     │ • JWT        │     │ • Withdrawal │     │ • Idempotency │
+     └──────┬───────┘     └──────┬───────┘     └──────┬────────┘
+            │                    │                    │
+            ▼                    ▼                    ▼
+     ┌──────────────┐     ┌──────────────┐     ┌──────────────┐
+     │   Auth DB    │     │  Wallet DB   │     │ Payment DB   │
+     │    :5434     │     │    :5435     │     │    :5436     │
+     └──────────────┘     └──────────────┘     └──────────────┘
 ```
 
----
+### Request Flow
 
-# 🛠️ Tech Stack
-
-| Category                    | Technology                            |
-| --------------------------- | ------------------------------------- |
-| **Backend**                 | Java 21, Spring Boot, Spring Data JPA |
-| **API Gateway**             | Spring Cloud Gateway (MVC/WebMVC)     |
-| **Database**                | PostgreSQL                            |
-| **Database Infrastructure** | Docker                                |
-| **Migrations**              | Flyway                                |
-| **Authentication**          | Spring Security, JWT                  |
-| **JWT Algorithm**           | HMAC-SHA256                           |
-| **Internal Security**       | Gateway Secret Token Header           |
-| **Concurrency**             | JPA Optimistic Locking (`@Version`)   |
-| **Monetary Values**         | `BigDecimal`                          |
-| **Messaging & Cache**       | Apache Kafka, Redis *(Planned)*       |
-| **Frontend**                | Angular                               |
+```text
+Client
+  │
+  ▼
+API Gateway
+  │
+  ├── Validate JWT
+  ├── Generate/propagate X-Correlation-ID
+  ├── Add internal gateway token
+  ├── Apply RateLimiter
+  └── Apply CircuitBreaker
+  │
+  ▼
+Target Microservice
+  │
+  ├── Validate internal gateway token
+  ├── Process request
+  └── Propagate tracing headers
+  │
+  ▼
+Database / Downstream Service
+```
 
 ---
 
 # 📦 Services
 
-| Service             |   Port | Responsibility                          | Perimeter         | Status    |
-| ------------------- | -----: | --------------------------------------- | ----------------- | --------- |
-| **API Gateway**     | `8083` | Unified routing, CORS, token header     | Public Entry      | 🟢 Active |
-| **Auth Service**    | `8082` | Registration, login, JWT authentication | Protected (`403`) | 🟢 Active |
-| **Wallet Service**  | `8084` | Balance, deposits, withdrawals, ledger  | Protected (`403`) | 🟢 Active |
-| **Payment Service** | `8085` | P2P transfers & transaction engine      | Protected (`403`) | ⏳ Planned |
-| **Frontend**        | `4200` | Angular client application              | Client UI         | ⏳ Pending |
+| Service              |   Port | Responsibility                                                    | Status     |
+| -------------------- | -----: | ----------------------------------------------------------------- | ---------- |
+| **API Gateway**      | `8083` | Routing, JWT validation, rate limiting, circuit breakers, tracing | 🟢 Active  |
+| **Auth Service**     | `8082` | Registration, authentication, JWT generation                      | 🟢 Active  |
+| **Wallet Service**   | `8084` | Wallets, balances, deposits, withdrawals, ledger transactions     | 🟢 Active  |
+| **Payment Service**  | `8086` | Payment processing, wallet orchestration, idempotency             | 🟢 Active  |
+| **Angular Frontend** | `4200` | Web user interface                                                | 🟡 Planned |
 
 ---
 
-# 🗄️ Database Setup
+# 🛠️ Technology Stack
 
-PostgreSQL instances are provisioned using **Docker Compose**.
+| Category              | Technology                             |
+| --------------------- | -------------------------------------- |
+| Language              | **Java 21**                            |
+| Backend               | **Spring Boot 3**                      |
+| API Gateway           | **Spring Cloud Gateway Server WebMVC** |
+| Security              | **Spring Security + JWT**              |
+| Authentication        | **HMAC-SHA256 / HMAC-SHA384 JWT**      |
+| Service Communication | **Spring Cloud OpenFeign**             |
+| Fault Tolerance       | **Resilience4j**                       |
+| Database              | **PostgreSQL**                         |
+| Persistence           | **Spring Data JPA / Hibernate**        |
+| Database Migrations   | **Flyway**                             |
+| Containerization      | **Docker / Docker Compose**            |
+| Observability         | **MDC + X-Correlation-ID**             |
+| Monetary Calculations | **BigDecimal**                         |
+| Frontend              | **Angular 17+**                        |
+| Build Tool            | **Maven**                              |
 
-| Database   | Container          | Host Port | Database           | Username      | Password |
-| ---------- | ------------------ | --------: | ------------------ | ------------- | -------- |
-| **Auth**   | `finpay-auth-db`   |    `5434` | `finpay_auth_db`   | `finpay_user` | `0000`   |
-| **Wallet** | `finpay-wallet-db` |    `5435` | `finpay_wallet_db` | `finpay_user` | `0000`   |
+---
 
-## Start the Databases
+# ✨ Core Features
+
+## 🔐 Authentication & Authorization
+
+FinPay uses Spring Security and JWT-based authentication.
+
+The authentication flow is:
+
+```text
+Register
+   │
+   ▼
+Auth Service
+   │
+   ▼
+User stored in Auth DB
+   │
+   ▼
+Login
+   │
+   ▼
+JWT issued
+   │
+   ▼
+Client
+```
+
+Authenticated requests include:
+
+```http
+Authorization: Bearer <JWT>
+```
+
+The API Gateway validates the JWT before forwarding requests to downstream services.
+
+---
+
+## 🛡️ Perimeter Security
+
+The API Gateway acts as the **single public entry point**.
+
+Internal services are not intended to be directly accessible by external clients.
+
+The gateway adds:
+
+```http
+X-Internal-Gateway-Token: <internal-token>
+```
+
+Downstream services validate this header and reject unauthorized direct requests with:
+
+```http
+HTTP 403 Forbidden
+```
+
+This creates a simple perimeter-security model:
+
+```text
+Internet / Client
+       │
+       ▼
+ API Gateway
+       │
+       │ trusted internal request
+       ▼
+Microservices
+```
+
+---
+
+# ⚡ Fault Tolerance
+
+FinPay uses **Resilience4j** at the API Gateway.
+
+### Circuit Breaker
+
+Circuit breakers protect the system when downstream services become unavailable.
+
+Example:
+
+```text
+Client
+  │
+  ▼
+Gateway
+  │
+  ▼
+Payment Service
+  │
+  X  Service unavailable
+  │
+  ▼
+Circuit Breaker
+  │
+  ▼
+503 Service Unavailable
+```
+
+The gateway returns a structured fallback response instead of exposing low-level connection errors.
+
+---
+
+## 🚦 Rate Limiting
+
+Sensitive payment endpoints are protected using a Resilience4j rate limiter.
+
+Current configuration:
+
+```text
+Payment requests:
+3 requests / 10 seconds
+```
+
+Excessive requests receive:
+
+```http
+429 Too Many Requests
+```
+
+Example:
+
+```text
+Request 1 → 200
+Request 2 → 200
+Request 3 → 200
+Request 4 → 429
+Request 5 → 429
+Request 6 → 429
+```
+
+---
+
+# 🔄 Payment Processing & Idempotency
+
+Payment requests are protected against duplicate execution using a database-backed **idempotency mechanism**.
+
+Clients provide:
+
+```http
+Idempotency-Key: pay-txn-1001
+```
+
+The payment service stores the key and associated result in:
+
+```text
+idempotency_records
+```
+
+### Example
+
+First request:
+
+```text
+POST /api/payments/charge
+Idempotency-Key: pay-txn-1001
+```
+
+```text
+Request
+   │
+   ▼
+Payment Service
+   │
+   ├── Check idempotency_records
+   │
+   ├── Key does not exist
+   │
+   ├── Process payment
+   │
+   ├── Credit wallet
+   │
+   └── Store result
+```
+
+A repeated request with the same key:
+
+```text
+Request
+   │
+   ▼
+Payment Service
+   │
+   ├── Find existing key
+   │
+   └── Return previous result
+```
+
+This prevents duplicate wallet credits caused by:
+
+* Network retries
+* Client retries
+* Duplicate button clicks
+* Request replay
+* Timeout/retry behavior
+
+---
+
+# 🧵 Distributed Request Tracing
+
+FinPay implements request correlation using:
+
+```http
+X-Correlation-ID
+```
+
+If the client does not provide one, the Gateway generates a UUID.
+
+Example:
+
+```text
+Client
+  │
+  │ X-Correlation-ID: generated UUID
+  ▼
+Gateway
+  │
+  ▼
+Auth / Wallet / Payment
+  │
+  ▼
+OpenFeign
+  │
+  ▼
+Downstream Service
+```
+
+The correlation ID is:
+
+* Generated at the Gateway
+* Stored in MDC
+* Included in application logs
+* Propagated through OpenFeign
+* Returned in the HTTP response
+
+Example:
+
+```http
+X-Correlation-ID: 550e8400-e29b-41d4-a716-446655440000
+```
+
+This allows a single transaction to be traced across multiple services.
+
+---
+
+# 🔒 Concurrency Control
+
+Wallet operations use **JPA Optimistic Locking**.
+
+Wallet entities contain a version field:
+
+```java
+@Version
+private Long version;
+```
+
+This prevents concurrent requests from silently overwriting each other's updates.
+
+Example:
+
+```text
+Wallet Balance = ₹1000
+
+Request A ───────┐
+                 │
+                 ▼
+             Version 5
+                 │
+                 ▼
+            Update ₹900
+                 │
+                 ▼
+             Version 6
+
+
+Request B ───────┐
+                 │
+                 ▼
+             Version 5
+                 │
+                 ▼
+         Version mismatch
+                 │
+                 ▼
+          Update rejected
+```
+
+This is particularly important for financial operations where lost updates can cause incorrect balances.
+
+---
+
+# 💰 Monetary Precision
+
+All monetary values use:
+
+```java
+java.math.BigDecimal
+```
+
+Example:
+
+```java
+BigDecimal amount = new BigDecimal("100.00");
+```
+
+Floating-point types such as:
+
+```java
+double
+float
+```
+
+are intentionally avoided for financial calculations.
+
+---
+
+# 🗄️ Database Architecture
+
+FinPay follows a strict **database-per-service** architecture.
+
+Each service owns its database.
+
+```text
+Auth Service
+     │
+     ▼
+finpay_auth_db
+
+
+Wallet Service
+     │
+     ▼
+finpay_wallet_db
+
+
+Payment Service
+     │
+     ▼
+finpay_payment_db
+```
+
+### Database Isolation
+
+| Service | Database            | Host Port |
+| ------- | ------------------- | --------: |
+| Auth    | `finpay_auth_db`    |    `5434` |
+| Wallet  | `finpay_wallet_db`  |    `5435` |
+| Payment | `finpay_payment_db` |    `5436` |
+
+Cross-service database queries are prohibited.
+
+Services communicate through APIs rather than directly accessing another service's database.
+
+---
+
+# 🐳 Docker Database Setup
+
+PostgreSQL databases are provisioned using Docker Compose.
+
+### Start databases
 
 ```bash
-# Start PostgreSQL containers
 docker compose up -d
+```
 
-# Check running containers
+### Verify containers
+
+```bash
 docker ps
 ```
 
-## Reset Database Volumes
+Expected containers:
 
-> ⚠️ This removes the existing Docker volumes and database data.
+```text
+finpay-auth-db
+finpay-wallet-db
+finpay-payment-db
+```
+
+### Database Configuration
+
+| Container           | Database            | Username      | Password |
+| ------------------- | ------------------- | ------------- | -------- |
+| `finpay-auth-db`    | `finpay_auth_db`    | `finpay_user` | `0000`   |
+| `finpay-wallet-db`  | `finpay_wallet_db`  | `finpay_user` | `0000`   |
+| `finpay-payment-db` | `finpay_payment_db` | `finpay_user` | `0000`   |
+
+> **Security note:** The credentials above are intended for local development only. Production deployments should use environment variables or a secrets manager.
+
+---
+
+# 📁 Project Structure
+
+A recommended repository structure is:
+
+```text
+finpay/
+│
+├── api-gateway/
+│   └── src/
+│
+├── auth-service/
+│   └── src/
+│
+├── wallet-service/
+│   └── src/
+│
+├── payment-service/
+│   └── src/
+│
+├── frontend/
+│   └── src/
+│
+├── docker-compose.yml
+│
+└── README.md
+```
+
+Each microservice maintains its own:
+
+* Controllers
+* Services
+* Repositories
+* Entities
+* DTOs
+* Security configuration
+* Flyway migrations
+* Application configuration
+
+---
+
+# 🚀 Getting Started
+
+## Prerequisites
+
+Install the following:
+
+* **Java 21**
+* **Maven**
+* **Docker**
+* **Docker Compose**
+* **Git**
+* **Node.js + npm** *(for Angular frontend)*
+
+Verify Java:
 
 ```bash
-docker compose down -v
-docker compose up -d
+java -version
+```
+
+Verify Maven:
+
+```bash
+mvn -version
+```
+
+Verify Docker:
+
+```bash
+docker --version
 ```
 
 ---
 
-# 🧪 Running & Testing the Application
+## 1. Clone the Repository
 
-## 1. Start the Infrastructure
+```bash
+git clone <repository-url>
 
-Make sure Docker Desktop is running:
+cd finpay
+```
+
+---
+
+## 2. Start PostgreSQL
 
 ```bash
 docker compose up -d
@@ -154,23 +636,49 @@ docker ps
 
 ---
 
-## 2. Start the Services
+## 3. Start Backend Services
 
-Run the following applications from IntelliJ or your terminal:
+Start the services in the following order:
 
-| Application                |   Port |
-| -------------------------- | -----: |
-| `AuthServiceApplication`   | `8082` |
-| `WalletServiceApplication` | `8084` |
-| `ApiGatewayApplication`    | `8083` |
+### Auth Service
+
+```text
+Port: 8082
+```
+
+### Wallet Service
+
+```text
+Port: 8084
+```
+
+### Payment Service
+
+```text
+Port: 8086
+```
+
+### API Gateway
+
+```text
+Port: 8083
+```
+
+The Gateway should be the only service exposed to clients.
 
 ---
 
-# 🔄 End-to-End API Testing
+# 🧪 API Testing
 
-All external API requests should go through the **API Gateway (`8083`)**.
+All external API requests should be sent through:
 
-## Step A — Register a User
+```text
+http://localhost:8083
+```
+
+---
+
+## 1. Register
 
 ```bash
 curl -X POST http://localhost:8083/api/auth/register \
@@ -182,11 +690,9 @@ curl -X POST http://localhost:8083/api/auth/register \
   }'
 ```
 
-> Copy the returned `userId` and `token` from the response.
-
 ---
 
-## Step B — Login
+## 2. Login
 
 ```bash
 curl -X POST http://localhost:8083/api/auth/login \
@@ -197,132 +703,475 @@ curl -X POST http://localhost:8083/api/auth/login \
   }'
 ```
 
----
+Save the returned:
 
-## Step C — Check Wallet Balance
-
-Replace `<PASTE_USER_ID_HERE>` with the user's ID:
-
-```bash
-curl -X GET \
-  http://localhost:8083/api/wallet/<PASTE_USER_ID_HERE>/balance
-```
-
-Expected response:
-
-```json
-{
-  "balance": 0.0000,
-  "currency": "INR"
-}
-```
-
-> If the wallet doesn't exist, the Wallet Service automatically provisions an active INR wallet with a `0.00` balance.
+* JWT token
+* User ID
 
 ---
 
-## Step D — Deposit Funds
+# 💳 3. Charge a Payment
 
 ```bash
-curl -X POST \
-  http://localhost:8083/api/wallet/<PASTE_USER_ID_HERE>/deposit \
+curl -i -X POST http://localhost:8083/api/payments/charge \
   -H "Content-Type: application/json" \
+  -H "Idempotency-Key: pay-txn-1001" \
+  -H "Authorization: Bearer <JWT_TOKEN>" \
   -d '{
-    "amount": 1000.00,
-    "description": "Initial Wallet Top-Up"
+    "amount": 100.00,
+    "paymentMethod": "UPI",
+    "currency": "INR"
   }'
 ```
 
+The response should contain:
+
+```http
+X-Correlation-ID: <uuid>
+```
+
 ---
 
-## Step E — Withdraw Funds
+# 💰 4. Check Wallet Balance
 
 ```bash
-curl -X POST \
-  http://localhost:8083/api/wallet/<PASTE_USER_ID_HERE>/withdraw \
+curl -X GET \
+  http://localhost:8083/api/wallet/<USER_ID>/balance \
+  -H "Authorization: Bearer <JWT_TOKEN>"
+```
+
+---
+
+# 🧪 Testing Idempotency
+
+Execute the same payment request twice with the same:
+
+```http
+Idempotency-Key
+```
+
+For example:
+
+```http
+Idempotency-Key: pay-txn-1001
+```
+
+The second request should return the previously stored result rather than executing another wallet credit.
+
+This verifies that the payment operation is **transactionally idempotent**.
+
+---
+
+# 🚦 Testing Rate Limiting
+
+The payment endpoint currently allows approximately:
+
+```text
+3 requests / 10 seconds
+```
+
+Run:
+
+```bash
+for i in {1..6}; do
+  curl -s -o /dev/null \
+    -w "Request $i: HTTP %{http_code}\n" \
+    -X POST http://localhost:8083/api/payments/charge \
+    -H "Content-Type: application/json" \
+    -H "Authorization: Bearer <JWT_TOKEN>" \
+    -d '{
+      "amount": 10.00,
+      "paymentMethod": "UPI"
+    }'
+done
+```
+
+Expected behavior:
+
+```text
+Request 1 → 200
+Request 2 → 200
+Request 3 → 200
+Request 4 → 429
+Request 5 → 429
+Request 6 → 429
+```
+
+> Exact results can depend on the configured rate-limiter policy and timing between requests.
+
+---
+
+# 🔌 Testing Circuit Breaker Fallback
+
+### Step 1 — Stop Payment Service
+
+Stop:
+
+```text
+Payment Service :8086
+```
+
+### Step 2 — Send a Payment Request
+
+```bash
+curl -i -X POST \
+  http://localhost:8083/api/payments/charge \
   -H "Content-Type: application/json" \
+  -H "Authorization: Bearer <JWT_TOKEN>" \
   -d '{
-    "amount": 250.00,
-    "description": "ATM Withdrawal"
+    "amount": 10.00,
+    "paymentMethod": "UPI"
   }'
 ```
 
+The Gateway should detect the downstream failure and return:
+
+```http
+503 Service Unavailable
+```
+
+with a structured fallback response.
+
 ---
 
-## Step F — Retrieve Transaction History
+# 🔄 Payment Processing Flow
 
-```bash
-curl -X GET \
-  http://localhost:8083/api/wallet/<PASTE_USER_ID_HERE>/transactions
+A typical payment request follows this flow:
+
+```text
+Client
+  │
+  ▼
+API Gateway
+  │
+  ├── JWT validation
+  ├── Rate limiter
+  ├── Circuit breaker
+  └── Correlation ID
+  │
+  ▼
+Payment Service
+  │
+  ├── Validate payment request
+  │
+  ├── Check Idempotency-Key
+  │
+  ├── Process payment
+  │
+  ▼
+Wallet Service
+  │
+  ├── Validate internal token
+  ├── Update wallet
+  ├── Optimistic locking
+  └── Commit transaction
+  │
+  ▼
+Payment Service
+  │
+  ├── Store payment result
+  └── Store idempotency result
+  │
+  ▼
+Gateway
+  │
+  ▼
+Client
 ```
 
 ---
 
-# 🔒 Security Perimeter Verification
+# 🔐 Security Model
 
-The downstream Wallet Service should **not** be directly accessible.
+FinPay implements multiple security layers.
 
-Try calling it directly:
-
-```bash
-curl -X GET \
-  http://localhost:8084/api/wallet/<PASTE_USER_ID_HERE>/balance
+```text
+                    Client
+                      │
+                      ▼
+              ┌───────────────┐
+              │ API Gateway   │
+              ├───────────────┤
+              │ JWT Validation│
+              │ Rate Limiting │
+              │ Circuit Break │
+              └───────┬───────┘
+                      │
+          Internal Gateway Token
+                      │
+                      ▼
+             ┌────────────────┐
+             │ Microservices  │
+             ├────────────────┤
+             │ Token Validation│
+             │ Business Rules │
+             └────────────────┘
 ```
 
-### Expected Result
+### Security mechanisms
 
-```json
-{
-  "status": 403,
-  "error": "Forbidden",
-  "message": "Direct access to internal microservices is blocked. Please route all requests through the API Gateway (Port 8083)."
-}
-```
-
-This confirms that requests are required to enter through the **API Gateway**.
+* JWT authentication
+* Gateway-level JWT validation
+* Internal gateway token
+* Service-level perimeter validation
+* Rate limiting
+* Circuit breakers
+* Database isolation
+* Idempotency protection
+* Optimistic locking
 
 ---
 
-# 🔐 Engineering Guidelines
+# 🧵 Service-to-Service Communication
 
-### 💰 Monetary Precision
+FinPay uses **Spring Cloud OpenFeign** for internal communication.
 
-Always use:
+For example:
+
+```text
+Payment Service
+      │
+      │ OpenFeign
+      ▼
+Wallet Service
+```
+
+Feign interceptors propagate:
+
+```http
+X-Correlation-ID
+X-Internal-Gateway-Token
+```
+
+This ensures downstream services retain both:
+
+1. Request traceability
+2. Internal trust context
+
+---
+
+# 🗃️ Database Migrations
+
+Database schema changes are managed using **Flyway**.
+
+Each service owns its migrations.
+
+Example:
+
+```text
+src/main/resources/
+└── db/
+    └── migration/
+        ├── V1__create_users.sql
+        ├── V2__create_wallets.sql
+        └── V3__create_transactions.sql
+```
+
+Flyway automatically applies migrations when the corresponding service starts.
+
+---
+
+# 📊 Engineering Principles
+
+FinPay follows several important distributed-system principles.
+
+### 1. Database-per-Service
+
+Services must never directly access another service's database.
+
+### 2. API-Based Communication
+
+Cross-service data access occurs through service APIs.
+
+### 3. Monetary Precision
+
+Use:
 
 ```java
 BigDecimal
 ```
 
-for currency and wallet balances.
+for all financial calculations.
 
-**Never use `float` or `double` for monetary values.**
+Never use:
 
-### 🗄️ Database Isolation
+```java
+float
+double
+```
 
-Each microservice owns its own database.
+for monetary values.
 
-Services must **never**:
+### 4. Idempotent Payments
 
-* Share database connections
-* Access another service's tables directly
-* Create cross-service database dependencies
+Every retryable payment operation should support idempotency.
 
-### 🛡️ Perimeter Defense
+### 5. Optimistic Concurrency
 
-All downstream APIs must validate:
+Wallet balance updates must protect against concurrent modifications.
+
+### 6. Gateway as Public Perimeter
+
+External clients communicate with backend services through:
 
 ```text
-X-Internal-Gateway-Token
+API Gateway :8083
 ```
 
-Direct access to internal services should be rejected.
+rather than directly accessing internal services.
 
-### 🌿 Git Workflow
+### 7. Correlation Everywhere
 
-Create a feature branch for every task:
+Every distributed request should be traceable using:
+
+```http
+X-Correlation-ID
+```
+
+---
+
+# 🧭 Current Project Status
+
+| Component                   | Status      |
+| --------------------------- | ----------- |
+| Authentication              | 🟢 Complete |
+| JWT Security                | 🟢 Complete |
+| API Gateway                 | 🟢 Complete |
+| Gateway Routing             | 🟢 Complete |
+| Internal Perimeter Security | 🟢 Complete |
+| Wallet Management           | 🟢 Complete |
+| Payment Processing          | 🟢 Complete |
+| Idempotency                 | 🟢 Complete |
+| Optimistic Locking          | 🟢 Complete |
+| Circuit Breakers            | 🟢 Complete |
+| Rate Limiting               | 🟢 Complete |
+| Correlation ID Tracing      | 🟢 Complete |
+| PostgreSQL                  | 🟢 Complete |
+| Flyway                      | 🟢 Complete |
+| Docker Infrastructure       | 🟢 Complete |
+| Angular Frontend            | 🟡 Planned  |
+
+---
+
+# 🗺️ Roadmap
+
+### Backend
+
+* [ ] Refresh token support
+* [ ] Role-based authorization
+* [ ] Transaction history API
+* [ ] Payment refunds
+* [ ] Wallet transaction pagination
+* [ ] Improved global exception handling
+* [ ] API documentation with OpenAPI/Swagger
+* [ ] Integration tests
+* [ ] Testcontainers
+* [ ] Centralized configuration
+* [ ] Service discovery
+
+### Observability
+
+* [ ] OpenTelemetry
+* [ ] Distributed tracing backend
+* [ ] Prometheus metrics
+* [ ] Grafana dashboards
+* [ ] Centralized log aggregation
+
+### Infrastructure
+
+* [ ] Full Dockerized application stack
+* [ ] Kubernetes deployment
+* [ ] CI/CD pipeline
+* [ ] Production secrets management
+* [ ] Health checks and readiness probes
+
+### Frontend
+
+* [ ] Angular application
+* [ ] Login / registration
+* [ ] Wallet dashboard
+* [ ] Balance display
+* [ ] Payment interface
+* [ ] Transaction history
+* [ ] Payment status tracking
+
+---
+
+# 🚀 Future Production Improvements
+
+Before deploying FinPay to a production financial environment, additional controls would be required, including:
+
+* Secure secret management
+* TLS/mTLS between services
+* Stronger authorization policies
+* Database encryption
+* Audit logging
+* Fraud detection
+* Payment provider integration
+* Transaction reconciliation
+* Distributed transaction strategy
+* Dead-letter handling
+* Retry policies with backoff
+* Database backup and recovery
+* High-availability PostgreSQL
+* Kubernetes orchestration
+* Comprehensive integration and load testing
+
+> FinPay is currently a **software engineering / distributed-systems project** and should not be treated as a production-ready financial system without the additional controls above.
+
+---
+
+# 🤝 Contributing
+
+Contributions, suggestions, and improvements are welcome.
+
+A typical workflow:
 
 ```bash
-git checkout -b feature/<name>
+git checkout -b feature/my-feature
+
+# Make changes
+
+git add .
+
+git commit -m "feat: add my feature"
+
+git push origin feature/my-feature
 ```
 
-Keep your branch synchronized with `main` and rebase before submitting a Pull Request.
+Then open a pull request.
+
+---
+
+# 📄 License
+
+Add your preferred license here, for example:
+
+```text
+MIT License
+```
+
+or replace this section with the license used by the project.
+
+---
+
+# 👨‍💻 Project
+
+**FinPay — Distributed Digital Wallet & Payment Platform**
+
+Built with:
+
+```text
+Java 21
+Spring Boot 3
+Spring Cloud Gateway
+Spring Security
+OpenFeign
+Resilience4j
+PostgreSQL
+Flyway
+Docker
+Angular
+```
+
+**Architecture-first. Security-focused. Transaction-safe.**
