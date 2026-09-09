@@ -23,3 +23,7 @@ services:
     url: http://localhost:8084
   gateway:
     internal-token: finpay-internal-secret-key-2026
+
+logging:
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss} [%thread] [%X{correlationId:-NO-TRACE}] %-5level %logger{36} - %msg%n"
