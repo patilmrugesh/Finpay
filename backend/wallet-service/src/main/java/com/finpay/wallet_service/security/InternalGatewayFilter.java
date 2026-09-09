@@ -31,12 +31,12 @@ public class InternalGatewayFilter extends OncePerRequestFilter {
             response.setStatus(HttpStatus.FORBIDDEN.value());
             response.setContentType("application/json");
             response.getWriter().write("""
-                {
-                    "status": 403,
-                    "error": "Forbidden",
-                    "message": "Direct access to internal microservices is blocked. Please route all requests through the API Gateway (Port 8083)."
-                }
-            """);
+                        {
+                            "status": 403,
+                            "error": "Forbidden",
+                            "message": "Direct access to internal microservices is blocked. Please route all requests through the API Gateway (Port 8083)."
+                        }
+                    """);
             return;
         }
 

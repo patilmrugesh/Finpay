@@ -27,7 +27,7 @@ public class WalletController {
     }
 
     @PostMapping("/create")
-    public ResponseEntity<WalletResponse> createWallet(@Valid @RequestBody WalletCreateRequest request) {
+    public ResponseEntity<WalletResponse> createWallet(@Valid @RequestBody WalletCreateRequest request){
         WalletResponse response = walletService.createWallet(request);
         return new ResponseEntity<>(response, HttpStatus.CREATED);
     }
