@@ -1,6 +1,7 @@
 package com.finpay.payment_service.client;
 
 import org.springframework.cloud.openfeign.FeignClient;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -20,6 +21,13 @@ public interface WalletClient {
             @RequestHeader("X-User-Id") UUID authenticatedUserId
     );
 
+    @GetMapping("/api/wallet/{userId}/transactions/reference/{referenceId}")
+    TransactionHistoryResponse findTransactionByReference(
+            @PathVariable("userId") UUID userId,
+            @PathVariable("referenceId") String referenceId,
+            @RequestHeader("X-User-Id") UUID authenticatedUserId
+    );
+
     record TransactionRequest(
             BigDecimal amount,
             UUID counterpartyId,
@@ -32,6 +40,16 @@ public interface WalletClient {
             BigDecimal amount,
             String transactionType,
             BigDecimal newBalance,
+            Instant timestamp
+    ) {}
+
+    record TransactionHistoryResponse(
+            UUID id,
+            String transactionType,
+            BigDecimal amount,
+            UUID counterpartyId,
+            String description,
+            String referenceId,
             Instant timestamp
     ) {}
 }

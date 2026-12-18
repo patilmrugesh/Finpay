@@ -3,8 +3,12 @@ package com.finpay.payment_service.controller;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.finpay.payment_service.dto.PaymentRequest;
 import com.finpay.payment_service.dto.PaymentResponse;
-import com.finpay.payment_service.model.IdempotencyRecord;
+import com.finpay.payment_service.model.PaymentStatus;
 import com.finpay.payment_service.service.IdempotencyService;
+import com.finpay.payment_service.service.IdempotencyService.Acquired;
+import com.finpay.payment_service.service.IdempotencyService.Conflict;
+import com.finpay.payment_service.service.IdempotencyService.InProgress;
+import com.finpay.payment_service.service.IdempotencyService.Replay;
 import com.finpay.payment_service.service.PaymentService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -22,6 +26,8 @@ import java.util.UUID;
 @RequiredArgsConstructor
 @Slf4j
 public class PaymentController {
+
+    private static final String OPERATION_CHARGE = "CHARGE";
 
     private final PaymentService paymentService;
     private final IdempotencyService idempotencyService;
@@ -52,56 +58,60 @@ public class PaymentController {
             ));
         }
 
-        // 1. Check Idempotency Record
+        UUID idempotencyRecordId = null;
         if (idempotencyKey != null && !idempotencyKey.isBlank()) {
-            var existingOpt = idempotencyService.findExisting(idempotencyKey);
-            if (existingOpt.isPresent()) {
-                IdempotencyRecord record = existingOpt.get();
+            String requestHash = idempotencyService.hashRequest(request);
+            IdempotencyService.AcquireResult result =
+                    idempotencyService.acquireOrReplay(userId, OPERATION_CHARGE, idempotencyKey, requestHash);
 
-                if ("IN_PROGRESS".equals(record.getStatus())) {
+            switch (result) {
+                case Conflict conflict -> {
+                    return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
+                            "status", 409,
+                            "error", "Conflict",
+                            "message", conflict.message()
+                    ));
+                }
+                case InProgress ignored -> {
                     return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
                             "status", 409,
                             "error", "Conflict",
                             "message", "A payment with this Idempotency-Key is currently being processed."
                     ));
                 }
-
-                if ("COMPLETED".equals(record.getStatus())) {
-                    log.info("Idempotent replay detected for key: {}. Returning cached result.", idempotencyKey);
-                    return ResponseEntity.ok()
+                case Replay replay -> {
+                    log.info("Idempotent replay detected for user={}, key={}. Returning cached status {}.",
+                            userId, idempotencyKey, replay.httpStatus());
+                    return ResponseEntity.status(replay.httpStatus())
                             .contentType(MediaType.APPLICATION_JSON)
-                            .body(record.getResponseBody());
+                            .body(replay.responseBody());
                 }
-            }
-
-            boolean locked = idempotencyService.startProcessing(idempotencyKey);
-            if (!locked) {
-                return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
-                        "status", 409,
-                        "error", "Conflict",
-                        "message", "Concurrent request detected for this Idempotency-Key."
-                ));
+                case Acquired acquired -> idempotencyRecordId = acquired.recordId();
             }
         }
 
-        // 2. Process Charge
         try {
             PaymentResponse response = paymentService.processCharge(userId, request);
+            int httpStatus = response.getStatus() == PaymentStatus.PENDING_RECONCILIATION
+                    ? HttpStatus.ACCEPTED.value()
+                    : HttpStatus.OK.value();
 
-            if (idempotencyKey != null && !idempotencyKey.isBlank()) {
-                idempotencyService.completeProcessing(
-                        idempotencyKey,
-                        objectMapper.writeValueAsString(response)
-                );
+            if (idempotencyRecordId != null) {
+                String json = objectMapper.writeValueAsString(response);
+                if (response.getStatus() == PaymentStatus.PENDING_RECONCILIATION) {
+                    idempotencyService.markPendingReconciliation(idempotencyRecordId, json, response.getPaymentId());
+                } else {
+                    idempotencyService.completeProcessing(idempotencyRecordId, httpStatus, json, response.getPaymentId());
+                }
             }
 
-            return ResponseEntity.ok(response);
+            return ResponseEntity.status(httpStatus).body(response);
         } catch (Exception ex) {
-            log.error("Charge transaction failed for idempotencyKey: {}", idempotencyKey, ex);
-            if (idempotencyKey != null && !idempotencyKey.isBlank()) {
-                idempotencyService.failProcessing(idempotencyKey);
+            log.error("Charge transaction failed unexpectedly for idempotencyKey: {}", idempotencyKey, ex);
+            if (idempotencyRecordId != null) {
+                idempotencyService.failProcessing(idempotencyRecordId);
             }
-            throw new RuntimeException("Payment processing failed: " + ex.getMessage(), ex);
+            throw new RuntimeException("Payment processing failed", ex);
         }
     }
 

@@ -20,12 +20,37 @@ spring:
   flyway:
     enabled: true
     baseline-on-migrate: true
+  cloud:
+    openfeign:
+      client:
+        config:
+          wallet-service:
+            connect-timeout: 2000
+            read-timeout: 3000
 
 services:
   wallet:
     url: ${SERVICES_WALLET_URL:http://localhost:8084}
   gateway:
     internal-token: ${INTERNAL_GATEWAY_TOKEN}
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      walletServiceCircuitBreaker:
+        sliding-window-size: 10
+        permitted-number-of-calls-in-half-open-state: 3
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10000ms
+        register-health-indicator: true
+
+payment:
+  idempotency:
+    stale-timeout-seconds: 30
+  reconciliation:
+    interval-ms: 15000
+    max-attempts: 5
+    stale-initiated-seconds: 60
 
 management:
   endpoints:

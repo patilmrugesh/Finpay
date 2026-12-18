@@ -43,6 +43,10 @@ public class Payment {
 
     private String externalTransactionReference;
 
+    @Column(name = "reconciliation_attempts", nullable = false)
+    @Builder.Default
+    private int reconciliationAttempts = 0;
+
     @CreationTimestamp
     @Column(updatable = false)
     private LocalDateTime createdAt;

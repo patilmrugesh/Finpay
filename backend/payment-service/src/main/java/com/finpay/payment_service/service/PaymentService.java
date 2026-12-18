@@ -6,6 +6,10 @@ import com.finpay.payment_service.dto.PaymentResponse;
 import com.finpay.payment_service.model.Payment;
 import com.finpay.payment_service.model.PaymentStatus;
 import com.finpay.payment_service.repository.PaymentRepository;
+import feign.FeignException;
+import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -23,6 +27,7 @@ public class PaymentService {
 
     private final PaymentRepository paymentRepository;
     private final WalletClient walletClient;
+    private final CircuitBreakerRegistry circuitBreakerRegistry;
 
     // NO @Transactional here: network I/O won't hold the DB connection open
     public PaymentResponse processCharge(UUID userId, PaymentRequest request) {
@@ -39,8 +44,9 @@ public class PaymentService {
                 return updatePaymentStatus(payment.getId(), PaymentStatus.FAILED, "Declined by issuing bank / mock gateway");
             }
 
-            // 3. Outbound Feign Call (Network I/O) without holding DB lock
-            walletClient.deposit(
+            // 3. Outbound Feign Call protected by Circuit Breaker without holding DB lock
+            CircuitBreaker cb = circuitBreakerRegistry.circuitBreaker("walletServiceCircuitBreaker");
+            cb.executeSupplier(() -> walletClient.deposit(
                     userId,
                     new WalletClient.TransactionRequest(
                             request.getAmount(),
@@ -49,14 +55,30 @@ public class PaymentService {
                             payment.getExternalTransactionReference()
                     ),
                     userId
-            );
+            ));
 
             // 4. Mark SUCCESS in its own short-lived transaction
             return updatePaymentStatus(payment.getId(), PaymentStatus.SUCCESS, null);
 
+        } catch (CallNotPermittedException ex) {
+            log.warn("Wallet circuit breaker open for paymentId: {}. Marking PENDING_RECONCILIATION.", payment.getId());
+            return updatePaymentStatus(payment.getId(), PaymentStatus.PENDING_RECONCILIATION,
+                    "Wallet service circuit breaker open; pending reconciliation");
+        } catch (FeignException ex) {
+            if (ex.status() >= 400 && ex.status() < 500) {
+                log.error("Definitive 4xx wallet rejection for paymentId: {}: {}", payment.getId(), ex.getMessage());
+                return updatePaymentStatus(payment.getId(), PaymentStatus.FAILED,
+                        "Wallet rejected deposit: HTTP " + ex.status());
+            }
+            log.warn("Uncertain wallet outcome (HTTP {} / timeout) for paymentId: {}. Marking PENDING_RECONCILIATION.",
+                    ex.status(), payment.getId(), ex);
+            return updatePaymentStatus(payment.getId(), PaymentStatus.PENDING_RECONCILIATION,
+                    "Uncertain wallet outcome; pending reconciliation: " + ex.getMessage());
         } catch (Exception ex) {
-            log.error("Payment orchestration failed for paymentId: {}", payment.getId(), ex);
-            return updatePaymentStatus(payment.getId(), PaymentStatus.FAILED, "Wallet credit failed: " + ex.getMessage());
+            log.warn("Uncertain payment orchestration error for paymentId: {}. Marking PENDING_RECONCILIATION.",
+                    payment.getId(), ex);
+            return updatePaymentStatus(payment.getId(), PaymentStatus.PENDING_RECONCILIATION,
+                    "Uncertain wallet outcome; pending reconciliation: " + ex.getMessage());
         }
     }
 
@@ -94,7 +116,7 @@ public class PaymentService {
         return request.getAmount().remainder(new BigDecimal("1000")).compareTo(new BigDecimal("999.00")) != 0;
     }
 
-    private PaymentResponse mapToResponse(Payment payment) {
+    public PaymentResponse mapToResponse(Payment payment) {
         return PaymentResponse.builder()
                 .paymentId(payment.getId())
                 .userId(payment.getUserId())

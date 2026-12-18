@@ -2,6 +2,7 @@ package com.finpay.wallet_service.service;
 
 import com.finpay.wallet_service.dto.*;
 import com.finpay.wallet_service.event.TransactionCompletedEvent;
+import com.finpay.wallet_service.exception.IdempotencyConflictException;
 import com.finpay.wallet_service.exception.InsufficientFundsException;
 import com.finpay.wallet_service.exception.WalletAlreadyExistsException;
 import com.finpay.wallet_service.exception.WalletNotFoundException;
@@ -95,16 +96,20 @@ public class WalletService {
                 });
         requireActiveWallet(wallet);
 
-        if (request.referenceId() != null) {
+        if (request.referenceId() != null && !request.referenceId().isBlank()) {
             var existingTx = transactionRepository.findByWalletIdAndReferenceId(wallet.getId(), request.referenceId());
             if (existingTx.isPresent()) {
+                WalletTransaction tx = existingTx.get();
+                if (tx.getTransactionType() != TransactionType.DEPOSIT || tx.getAmount().compareTo(request.amount()) != 0) {
+                    throw new IdempotencyConflictException("Reference ID already used with different deposit parameters: " + request.referenceId());
+                }
                 log.info("Duplicate deposit transaction ignored for referenceId: {}", request.referenceId());
                 return new TransactionResponse(
-                        existingTx.get().getId(),
-                        existingTx.get().getAmount(),
-                        existingTx.get().getTransactionType().name(),
+                        tx.getId(),
+                        tx.getAmount(),
+                        tx.getTransactionType().name(),
                         wallet.getBalance(),
-                        existingTx.get().getTimestamp()
+                        tx.getTimestamp()
                 );
             }
         }
@@ -148,6 +153,24 @@ public class WalletService {
         requirePositiveAmount(request.amount());
         Wallet wallet = getLockedWallet(userId);
         requireActiveWallet(wallet);
+
+        if (request.referenceId() != null && !request.referenceId().isBlank()) {
+            var existingTx = transactionRepository.findByWalletIdAndReferenceId(wallet.getId(), request.referenceId());
+            if (existingTx.isPresent()) {
+                WalletTransaction tx = existingTx.get();
+                if (tx.getTransactionType() != TransactionType.WITHDRAWAL || tx.getAmount().compareTo(request.amount()) != 0) {
+                    throw new IdempotencyConflictException("Reference ID already used with different withdrawal parameters: " + request.referenceId());
+                }
+                log.info("Duplicate withdrawal transaction ignored for referenceId: {}", request.referenceId());
+                return new TransactionResponse(
+                        tx.getId(),
+                        tx.getAmount(),
+                        tx.getTransactionType().name(),
+                        wallet.getBalance(),
+                        tx.getTimestamp()
+                );
+            }
+        }
 
         if (wallet.getBalance().compareTo(request.amount()) < 0) {
             throw new InsufficientFundsException("Insufficient funds. Available: " + wallet.getBalance());
@@ -210,6 +233,30 @@ public class WalletService {
             throw new IllegalArgumentException("Currency mismatch between sender and recipient wallets");
         }
 
+        String effectiveRefId = (request.referenceId() != null && !request.referenceId().isBlank())
+                ? request.referenceId()
+                : UUID.randomUUID().toString();
+
+        var existingDebit = transactionRepository.findByWalletIdAndReferenceId(senderWallet.getId(), effectiveRefId);
+        if (existingDebit.isPresent()) {
+            WalletTransaction tx = existingDebit.get();
+            if (tx.getTransactionType() != TransactionType.TRANSFER_SENT
+                    || tx.getAmount().compareTo(request.amount()) != 0
+                    || !recipientWallet.getId().equals(tx.getCounterpartyId())) {
+                throw new IdempotencyConflictException("Reference ID already used with different transfer parameters: " + effectiveRefId);
+            }
+            log.info("Duplicate transfer transaction ignored for referenceId: {}", effectiveRefId);
+            return new TransferResponse(
+                    tx.getId(),
+                    senderUserId,
+                    request.recipientUserId(),
+                    tx.getAmount(),
+                    senderWallet.getBalance(),
+                    "COMPLETED",
+                    tx.getTimestamp()
+            );
+        }
+
         if (senderWallet.getBalance().compareTo(request.amount()) < 0) {
             throw new InsufficientFundsException("Insufficient funds. Current balance: " + senderWallet.getBalance());
         }
@@ -220,15 +267,13 @@ public class WalletService {
         walletRepository.save(senderWallet);
         walletRepository.save(recipientWallet);
 
-        UUID referenceId = UUID.randomUUID();
-
         WalletTransaction debitTx = WalletTransaction.builder()
                 .walletId(senderWallet.getId())
                 .transactionType(TransactionType.TRANSFER_SENT)
                 .amount(request.amount())
                 .counterpartyId(recipientWallet.getId())
                 .description(request.description() != null ? request.description() : "Transfer Sent")
-                .referenceId(referenceId.toString())
+                .referenceId(effectiveRefId)
                 .build();
         WalletTransaction savedDebit = transactionRepository.saveAndFlush(debitTx);
 
@@ -238,7 +283,7 @@ public class WalletService {
                 .amount(request.amount())
                 .counterpartyId(senderWallet.getId())
                 .description(request.description() != null ? request.description() : "Transfer Received")
-                .referenceId(referenceId.toString())
+                .referenceId(effectiveRefId)
                 .build();
         transactionRepository.save(creditTx);
 
@@ -269,7 +314,18 @@ public class WalletService {
         Wallet wallet = getOrCreateWalletByUserId(userId);
         List<WalletTransaction> transactions = transactionRepository.findByWalletIdOrderByTimestampDesc(wallet.getId());
 
-        return transactions.stream().map(tx -> new TransactionHistoryResponse(
+        return transactions.stream().map(this::mapToHistoryResponse).collect(Collectors.toList());
+    }
+
+    @Transactional(readOnly = true)
+    public java.util.Optional<TransactionHistoryResponse> findTransactionByReference(UUID userId, String referenceId) {
+        return walletRepository.findByUserId(userId)
+                .flatMap(wallet -> transactionRepository.findByWalletIdAndReferenceId(wallet.getId(), referenceId))
+                .map(this::mapToHistoryResponse);
+    }
+
+    private TransactionHistoryResponse mapToHistoryResponse(WalletTransaction tx) {
+        return new TransactionHistoryResponse(
                 tx.getId(),
                 tx.getTransactionType().name(),
                 tx.getAmount(),
@@ -277,7 +333,7 @@ public class WalletService {
                 tx.getDescription(),
                 tx.getReferenceId(),
                 tx.getTimestamp()
-        )).collect(Collectors.toList());
+        );
     }
 
     private WalletResponse mapToResponse(Wallet wallet) {

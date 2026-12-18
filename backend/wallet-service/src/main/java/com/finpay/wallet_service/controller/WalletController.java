@@ -28,10 +28,14 @@ public class WalletController {
     @PostMapping("/{userId}/transfer")
     public ResponseEntity<TransferResponse> transferFunds(
             @RequestHeader("X-User-Id") UUID authenticatedUserId,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             @PathVariable UUID userId,
             @Valid @RequestBody TransferRequest request) {
         verifyOwnership(authenticatedUserId, userId);
-        TransferResponse response = walletService.transferFunds(userId, request);
+        String refId = (idempotencyKey != null && !idempotencyKey.isBlank()) ? idempotencyKey : request.referenceId();
+        TransferRequest effectiveRequest = new TransferRequest(
+                request.recipientUserId(), request.amount(), request.description(), refId);
+        TransferResponse response = walletService.transferFunds(userId, effectiveRequest);
         return ResponseEntity.ok(response);
     }
 
@@ -56,20 +60,28 @@ public class WalletController {
     @PostMapping("/{userId}/deposit")
     public ResponseEntity<TransactionResponse> deposit(
             @RequestHeader("X-User-Id") UUID authenticatedUserId,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             @PathVariable UUID userId,
             @Valid @RequestBody TransactionRequest request) {
         verifyOwnership(authenticatedUserId, userId);
-        TransactionResponse response = walletService.deposit(userId, request);
+        String refId = (idempotencyKey != null && !idempotencyKey.isBlank()) ? idempotencyKey : request.referenceId();
+        TransactionRequest effectiveRequest = new TransactionRequest(
+                request.amount(), request.description(), request.counterpartyId(), refId);
+        TransactionResponse response = walletService.deposit(userId, effectiveRequest);
         return ResponseEntity.ok(response);
     }
 
     @PostMapping("/{userId}/withdraw")
     public ResponseEntity<TransactionResponse> withdraw(
             @RequestHeader("X-User-Id") UUID authenticatedUserId,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             @PathVariable UUID userId,
             @Valid @RequestBody TransactionRequest request) {
         verifyOwnership(authenticatedUserId, userId);
-        TransactionResponse response = walletService.withdraw(userId, request);
+        String refId = (idempotencyKey != null && !idempotencyKey.isBlank()) ? idempotencyKey : request.referenceId();
+        TransactionRequest effectiveRequest = new TransactionRequest(
+                request.amount(), request.description(), request.counterpartyId(), refId);
+        TransactionResponse response = walletService.withdraw(userId, effectiveRequest);
         return ResponseEntity.ok(response);
     }
 
@@ -80,5 +92,16 @@ public class WalletController {
         verifyOwnership(authenticatedUserId, userId);
         List<TransactionHistoryResponse> response = walletService.getTransactionHistory(userId);
         return ResponseEntity.ok(response);
+    }
+
+    @GetMapping("/{userId}/transactions/reference/{referenceId}")
+    public ResponseEntity<TransactionHistoryResponse> getTransactionByReference(
+            @RequestHeader("X-User-Id") UUID authenticatedUserId,
+            @PathVariable UUID userId,
+            @PathVariable String referenceId) {
+        verifyOwnership(authenticatedUserId, userId);
+        return walletService.findTransactionByReference(userId, referenceId)
+                .map(ResponseEntity::ok)
+                .orElseGet(() -> ResponseEntity.notFound().build());
     }
 }
