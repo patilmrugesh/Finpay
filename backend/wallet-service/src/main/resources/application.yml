@@ -5,23 +5,29 @@ spring:
   application:
     name: wallet-service
   datasource:
-    url: jdbc:postgresql://localhost:5435/finpay_wallet_db
-    username: finpay_user
-    password: "0000"
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/finpay_wallet_db}
+    username: ${SPRING_DATASOURCE_USERNAME:postgres}
+    password: ${SPRING_DATASOURCE_PASSWORD:postgres}
     driver-class-name: org.postgresql.Driver
   jpa:
     hibernate:
       ddl-auto: update
-    show-sql: true
+    show-sql: false
     properties:
       hibernate:
-        format_sql: true
+        format_sql: false
   flyway:
     enabled: false
 
-  gateway:
-    internal-secret: finpay-internal-secret-key-2026
+gateway:
+  internal-secret: ${INTERNAL_GATEWAY_TOKEN}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
 
 logging:
-    pattern:
-      console: "%d{yyyy-MM-dd HH:mm:ss} [%thread] [%X{correlationId:-NO-TRACE}] %-5level %logger{36} - %msg%n"
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss} [%thread] [%X{correlationId:-NO-TRACE}] %-5level %logger{36} - %msg%n"

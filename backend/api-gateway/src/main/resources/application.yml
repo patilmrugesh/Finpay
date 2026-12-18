@@ -5,6 +5,25 @@ spring:
   application:
     name: api-gateway
 
+services:
+  gateway:
+    internal-token: ${INTERNAL_GATEWAY_TOKEN}
+  auth:
+    url: ${SERVICES_AUTH_URL:http://localhost:8082}
+  wallet:
+    url: ${SERVICES_WALLET_URL:http://localhost:8084}
+  payment:
+    url: ${SERVICES_PAYMENT_URL:http://localhost:8086}
+
+jwt:
+  secret: ${JWT_SECRET}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
 logging:
   pattern:
     console: "%d{yyyy-MM-dd HH:mm:ss} [%thread] [%X{correlationId:-NO-TRACE}] %-5level %logger{36} - %msg%n"

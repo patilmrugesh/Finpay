@@ -5,24 +5,30 @@ spring:
   application:
     name: auth-service
   datasource:
-    url: jdbc:postgresql://localhost:5434/finpay_auth_db
-    username: finpay_user
-    password: "0000"
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/finpay_auth_db}
+    username: ${SPRING_DATASOURCE_USERNAME:postgres}
+    password: ${SPRING_DATASOURCE_PASSWORD:postgres}
     driver-class-name: org.postgresql.Driver
   jpa:
     hibernate:
       ddl-auto: update
-    show-sql: true
+    show-sql: false
     properties:
       hibernate:
-        format_sql: true
+        format_sql: false
   flyway:
     enabled: true
     baseline-on-migrate: true
 
 jwt:
-  secret: 404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970
-  expiration: 86400000
+  secret: ${JWT_SECRET}
+  expiration: ${JWT_EXPIRATION:86400000}
 
 gateway:
-  internal-secret: finpay-internal-secret-key-2026
+  internal-secret: ${INTERNAL_GATEWAY_TOKEN}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

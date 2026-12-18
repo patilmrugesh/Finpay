@@ -5,24 +5,30 @@ spring:
   application:
     name: payment-service
   datasource:
-    url: jdbc:postgresql://localhost:5436/finpay_payment_db
-    username: finpay_user
-    password: "0000"
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/finpay_payment_db}
+    username: ${SPRING_DATASOURCE_USERNAME:postgres}
+    password: ${SPRING_DATASOURCE_PASSWORD:postgres}
     driver-class-name: org.postgresql.Driver
   jpa:
     hibernate:
       ddl-auto: update
-    show-sql: true
+    show-sql: false
     properties:
       hibernate:
-        format_sql: true
+        format_sql: false
         dialect: org.hibernate.dialect.PostgreSQLDialect
 
 services:
-  wallet-service:
-    url: http://localhost:8084
+  wallet:
+    url: ${SERVICES_WALLET_URL:http://localhost:8084}
   gateway:
-    internal-token: finpay-internal-secret-key-2026
+    internal-token: ${INTERNAL_GATEWAY_TOKEN}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
 
 logging:
   pattern:

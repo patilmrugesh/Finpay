@@ -6,6 +6,7 @@ import com.finpay.payment_service.dto.PaymentResponse;
 import com.finpay.payment_service.model.IdempotencyRecord;
 import com.finpay.payment_service.service.IdempotencyService;
 import com.finpay.payment_service.service.PaymentService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -30,7 +31,7 @@ public class PaymentController {
     public ResponseEntity<?> chargePayment(
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             @RequestHeader(value = "X-User-Id", required = false) String headerUserId,
-            @RequestBody PaymentRequest request) {
+            @Valid @RequestBody PaymentRequest request) {
 
         if (headerUserId == null || headerUserId.isBlank()) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of(

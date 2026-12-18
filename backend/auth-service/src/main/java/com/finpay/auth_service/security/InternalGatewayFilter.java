@@ -16,8 +16,13 @@ public class InternalGatewayFilter extends OncePerRequestFilter {
 
     private static final String GATEWAY_HEADER = "X-Internal-Gateway-Token";
 
-    @Value("${gateway.internal-secret:finpay-internal-secret-key-2026}")
+    @Value("${gateway.internal-secret}")
     private String expectedSecret;
+
+    @Override
+    protected boolean shouldNotFilter(HttpServletRequest request) {
+        return request.getRequestURI().startsWith("/actuator/health");
+    }
 
     @Override
     protected void doFilterInternal(HttpServletRequest request,

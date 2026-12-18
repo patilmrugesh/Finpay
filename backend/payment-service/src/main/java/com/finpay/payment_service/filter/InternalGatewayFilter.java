@@ -14,8 +14,13 @@ import java.io.IOException;
 @Component
 public class InternalGatewayFilter extends OncePerRequestFilter {
 
-    @Value("${services.gateway.internal-token:finpay-internal-secret-key-2026}")
+    @Value("${services.gateway.internal-token}")
     private String internalGatewaySecret;
+
+    @Override
+    protected boolean shouldNotFilter(HttpServletRequest request) {
+        return request.getRequestURI().startsWith("/actuator/health");
+    }
 
     @Override
     protected void doFilterInternal(HttpServletRequest request,

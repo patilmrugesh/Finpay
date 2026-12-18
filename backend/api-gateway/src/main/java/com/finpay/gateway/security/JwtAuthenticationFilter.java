@@ -16,10 +16,10 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import java.io.IOException;
 import java.util.Collections;
 import java.util.Enumeration;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
 
 @Component
 @RequiredArgsConstructor
@@ -33,8 +33,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         String path = request.getRequestURI();
 
-        return path.startsWith("/api/auth/")
-                || path.startsWith("/fallback/");
+        return path.startsWith("/api/v1/auth/")
+                || path.startsWith("/api/auth/")
+                || path.startsWith("/fallback/")
+                || path.startsWith("/actuator/");
     }
 
     @Override
@@ -118,13 +120,20 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     }
 
     /**
-     * Wrapper used to add custom headers to the request.
+     * Wrapper used to add/override trusted identity headers case-insensitively
+     * and strip any client-supplied internal or identity headers.
      */
     private static class HeaderMapRequestWrapper
             extends HttpServletRequestWrapper {
 
+        private static final Set<String> STRIPPED_HEADERS = Set.of(
+                "x-user-id",
+                "x-user-email",
+                "x-internal-gateway-token"
+        );
+
         private final Map<String, String> customHeaders =
-                new HashMap<>();
+                new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
 
         public HeaderMapRequestWrapper(
                 HttpServletRequest request) {
@@ -137,44 +146,39 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         @Override
         public String getHeader(String name) {
-
-            String headerValue = customHeaders.get(name);
-
-            if (headerValue != null) {
-                return headerValue;
+            if (name != null && customHeaders.containsKey(name)) {
+                return customHeaders.get(name);
             }
-
+            if (name != null && STRIPPED_HEADERS.contains(name.toLowerCase())) {
+                return null;
+            }
             return super.getHeader(name);
         }
 
         @Override
         public Enumeration<String> getHeaderNames() {
-
-            Set<String> headers =
-                    new HashSet<>(customHeaders.keySet());
-
-            Enumeration<String> existingHeaders =
-                    super.getHeaderNames();
-
+            Set<String> headers = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+            Enumeration<String> existingHeaders = super.getHeaderNames();
             while (existingHeaders.hasMoreElements()) {
-                headers.add(existingHeaders.nextElement());
+                String h = existingHeaders.nextElement();
+                if (!STRIPPED_HEADERS.contains(h.toLowerCase())) {
+                    headers.add(h);
+                }
             }
-
+            headers.addAll(customHeaders.keySet());
             return Collections.enumeration(headers);
         }
 
         @Override
         public Enumeration<String> getHeaders(String name) {
-
-            String headerValue =
-                    customHeaders.get(name);
-
-            if (headerValue != null) {
+            if (name != null && customHeaders.containsKey(name)) {
                 return Collections.enumeration(
-                        Collections.singletonList(headerValue)
+                        Collections.singletonList(customHeaders.get(name))
                 );
             }
-
+            if (name != null && STRIPPED_HEADERS.contains(name.toLowerCase())) {
+                return Collections.emptyEnumeration();
+            }
             return super.getHeaders(name);
         }
     }
