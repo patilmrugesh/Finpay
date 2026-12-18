@@ -624,6 +624,38 @@ cd finpay
 
 ---
 
+### 2. Configure Environment & Start Stack
+
+```bash
+cp .env.example .env
+# Edit .env with strong secrets, then start all services:
+docker compose up -d --build --wait
+```
+
+For production-style network isolation (exposing **only** `api-gateway` on port `8083`):
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build --wait
+```
+
+### 3. Run Automated Tests (Testcontainers)
+
+Each service runs independently using Testcontainers (Docker required, no manual DB/Redis startup):
+
+```bash
+for svc in api-gateway auth-service wallet-service payment-service notification-service audit-service; do
+  (cd backend/$svc && mvn test -B)
+done
+```
+
+### 4. Run Reproducible `k6` Benchmarks
+
+```bash
+python3 benchmarks/setup_users.py 25
+k6 run -e SCENARIO=balance_reads -e VUS=50 benchmarks/finpay_bench.js
+k6 run -e SCENARIO=p2p_transfers -e VUS=25 benchmarks/finpay_bench.js
+```
+
 ## 2. Start PostgreSQL
 
 ```bash
