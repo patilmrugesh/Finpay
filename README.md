@@ -14,21 +14,19 @@ The project demonstrates:
 * 🐘 Database-per-service isolation in PostgreSQL with Flyway migrations and Hibernate `ddl-auto: validate`
 * 🧪 Automated JUnit 5, Mockito, Testcontainers (PostgreSQL & Redis), and 100-thread concurrency test suites
 
-> **Project status (v1.1.0):** All 6 backend microservices and the React/TypeScript consumer frontend are operational and verified via Docker Compose, Testcontainers, Vitest, and Playwright E2E.
+> **Project status (v1.2.0):** All 6 backend microservices (including authenticated STOMP WebSockets) and the light-first React/TypeScript consumer frontend are operational and verified via Docker Compose, Testcontainers, Vitest, and Playwright E2E.
 
-## ✨ What's New in v1.1.0 (Consumer Payment Experience)
+## ✨ What's New in v1.2.0 (Real-Time Payments & Light-First Consumer Experience)
 
-* **Public FinPay IDs (`name@finpay`):** Unique, case-insensitive handles chosen at registration with live availability checks, reserved-word protection, and Flyway backfill (`V2__add_finpay_id_to_users.sql`).
-* **People & Payment Conversations:** Search by exact FinPay ID (rate-limited, zero private email/balance exposure) and view chronological payment timelines with notes, date separators, pagination, and interactive receipts.
-* **Counterparty Identity Snapshots:** Trusted backend identity resolution *outside* `PESSIMISTIC_WRITE` lock boundaries (`V6__add_counterparty_identity_and_notes.sql`), ensuring both senders and recipients see counterparty names and FinPay IDs.
-* **QR Receive & Scan:** Generate/download/share your personal FinPay QR code and verify recipients via QR image upload or camera scan before confirming payment.
-* **Consumer-First UI & Auth Hardening:** Session-aware logo navigation, route guards (`PublicOnlyRoute` / `ProtectedRoute`), mobile bottom navigation, and developer console gated to `/dev/console` (`VITE_ENABLE_DEV_CONSOLE=true`, `TELEMETRY_ENABLED=false` by default in prod).
+* **Real-Time Payment Notifications:** Committed wallet transactions flow from Transactional Outbox → Kafka → Notification Service → authenticated STOMP WebSocket (`/ws` proxied via API Gateway) → targeted TanStack Query invalidation, updating both sender and recipient conversations, balances, and contacts automatically without browser refresh.
+* **Light-First Consumer Design System:** Clean `#F7F8FA` / `#FFFFFF` / `#2457E7` royal-blue visual identity (plus muted navy/slate dark mode), people-first Home dashboard with balance visibility toggle, quick actions (`Pay anyone`, `Scan QR`, `Receive`, `Add money`), and native-style 4-tab mobile bottom navigation (`Home`, `People`, `Activity`, `Profile`).
+* **Real-Time Architecture Documentation:** [docs/REALTIME_ARCHITECTURE.md](docs/REALTIME_ARCHITECTURE.md)
 
-## 📸 Screenshots (v1.1.0)
+## 📸 Screenshots (v1.2.0)
 
-| Landing Page | Wallet Home | Payment Conversation | Receive QR |
+| Landing Page | Wallet Home | Payment Conversation | Mobile Home |
 | :---: | :---: | :---: | :---: |
-| ![Landing](docs/screenshots/v1.1-landing-desktop.png) | ![Dashboard](docs/screenshots/v1.1-dashboard-desktop.png) | ![Conversation](docs/screenshots/v1.1-conversation-desktop.png) | ![Receive QR](docs/screenshots/v1.1-receive-qr-desktop.png) |
+| ![Landing](docs/screenshots/v1.2-landing-1440.png) | ![Dashboard](docs/screenshots/v1.2-dashboard-1440.png) | ![Conversation](docs/screenshots/v1.2-conversation-1440.png) | ![Mobile](docs/screenshots/v1.2-dashboard-390.png) |
 
 - Architecture Decision Records: [docs/ADR.md](docs/ADR.md)
 - Deployment Guide: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)
