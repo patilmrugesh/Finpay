@@ -10,7 +10,12 @@ import java.time.Instant;
 import java.util.UUID;
 
 @Entity
-@Table(name = "wallet_transactions")
+@Table(
+        name = "wallet_transactions",
+        uniqueConstraints = {
+                @UniqueConstraint(name = "uk_wallet_reference", columnNames = {"wallet_id", "reference_id"})
+        }
+)
 @Getter
 @Setter
 @NoArgsConstructor

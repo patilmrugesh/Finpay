@@ -8,10 +8,10 @@ import com.finpay.payment_service.model.PaymentStatus;
 import com.finpay.payment_service.repository.PaymentRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -24,14 +24,44 @@ public class PaymentService {
     private final PaymentRepository paymentRepository;
     private final WalletClient walletClient;
 
-    @Value("${services.gateway.internal-token:finpay-internal-secret-key-2026}")
-    private String internalSecretToken;
-
-    @Transactional
+    // NO @Transactional here: network I/O won't hold the DB connection open
     public PaymentResponse processCharge(UUID userId, PaymentRequest request) {
         log.info("Initiating payment charge for userId: {}, amount: {}", userId, request.getAmount());
 
-        // 1. Persist Initial Payment Intent
+        // 1. Persist initial state in its own short-lived transaction
+        Payment payment = recordInitialPayment(userId, request);
+
+        try {
+            // 2. Mock Gateway Authorization Simulation
+            boolean gatewayApproved = simulateExternalGateway(request);
+
+            if (!gatewayApproved) {
+                return updatePaymentStatus(payment.getId(), PaymentStatus.FAILED, "Declined by issuing bank / mock gateway");
+            }
+
+            // 3. Outbound Feign Call (Network I/O) without holding DB lock
+            walletClient.deposit(
+                    userId,
+                    new WalletClient.TransactionRequest(
+                            request.getAmount(),
+                            null,
+                            "Top-up via " + request.getPaymentMethod(),
+                            payment.getExternalTransactionReference()
+                    ),
+                    userId
+            );
+
+            // 4. Mark SUCCESS in its own short-lived transaction
+            return updatePaymentStatus(payment.getId(), PaymentStatus.SUCCESS, null);
+
+        } catch (Exception ex) {
+            log.error("Payment orchestration failed for paymentId: {}", payment.getId(), ex);
+            return updatePaymentStatus(payment.getId(), PaymentStatus.FAILED, "Wallet credit failed: " + ex.getMessage());
+        }
+    }
+
+    @Transactional
+    public Payment recordInitialPayment(UUID userId, PaymentRequest request) {
         Payment payment = Payment.builder()
                 .userId(userId)
                 .amount(request.getAmount())
@@ -40,42 +70,16 @@ public class PaymentService {
                 .status(PaymentStatus.INITIATED)
                 .externalTransactionReference("MOCK-TXN-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase())
                 .build();
+        return paymentRepository.save(payment);
+    }
 
-        payment = paymentRepository.save(payment);
-
-        try {
-            // 2. Mock Gateway Authorization Simulation
-            boolean gatewayApproved = simulateExternalGateway(request);
-
-            if (!gatewayApproved) {
-                payment.setStatus(PaymentStatus.FAILED);
-                payment.setFailureReason("Declined by issuing bank / mock gateway");
-                paymentRepository.save(payment);
-                return mapToResponse(payment);
-            }
-
-            // 3. Credit Balance in Wallet Service via OpenFeign
-            walletClient.deposit(
-                    userId,
-                    new WalletClient.DepositRequest(
-                            request.getAmount(),
-                            "Top-up via " + request.getPaymentMethod() + " (" + payment.getExternalTransactionReference() + ")"
-                    ),
-                    internalSecretToken
-            );
-
-            // 4. Mark Payment as SUCCESS
-            payment.setStatus(PaymentStatus.SUCCESS);
-            paymentRepository.save(payment);
-            log.info("Payment {} completed successfully. Wallet credited.", payment.getId());
-
-        } catch (Exception ex) {
-            log.error("Payment orchestration failed for paymentId: {}", payment.getId(), ex);
-            payment.setStatus(PaymentStatus.FAILED);
-            payment.setFailureReason("Wallet credit failed: " + ex.getMessage());
-            paymentRepository.save(payment);
-        }
-
+    @Transactional
+    public PaymentResponse updatePaymentStatus(UUID paymentId, PaymentStatus status, String failureReason) {
+        Payment payment = paymentRepository.findById(paymentId)
+                .orElseThrow(() -> new IllegalStateException("Payment record not found: " + paymentId));
+        payment.setStatus(status);
+        payment.setFailureReason(failureReason);
+        paymentRepository.save(payment);
         return mapToResponse(payment);
     }
 
@@ -87,8 +91,7 @@ public class PaymentService {
     }
 
     private boolean simulateExternalGateway(PaymentRequest request) {
-        // Mock gateway logic: amounts ending in 999.00 simulate test card failure
-        return request.getAmount().remainder(new java.math.BigDecimal("1000")).compareTo(new java.math.BigDecimal("999.00")) != 0;
+        return request.getAmount().remainder(new BigDecimal("1000")).compareTo(new BigDecimal("999.00")) != 0;
     }
 
     private PaymentResponse mapToResponse(Payment payment) {

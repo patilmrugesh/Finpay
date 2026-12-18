@@ -7,18 +7,31 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.UUID;
 
-@FeignClient(name = "wallet-service", url = "${services.wallet-service.url}")
+@FeignClient(name = "wallet-service", url = "${services.wallet.url:http://localhost:8084}")
 public interface WalletClient {
 
-    record DepositRequest(BigDecimal amount, String description) {}
-    record DepositResponse(UUID transactionId, UUID userId, BigDecimal balance, String status) {}
-
     @PostMapping("/api/wallet/{userId}/deposit")
-    DepositResponse deposit(
+    TransactionResponse deposit(
             @PathVariable("userId") UUID userId,
-            @RequestBody DepositRequest request,
-            @RequestHeader("X-Internal-Gateway-Token") String internalToken
+            @RequestBody TransactionRequest request,
+            @RequestHeader("X-User-Id") UUID authenticatedUserId
     );
+
+    record TransactionRequest(
+            BigDecimal amount,
+            UUID counterpartyId,
+            String description,
+            String referenceId
+    ) {}
+
+    record TransactionResponse(
+            UUID transactionId,
+            BigDecimal amount,
+            String transactionType,
+            BigDecimal newBalance,
+            Instant timestamp
+    ) {}
 }
