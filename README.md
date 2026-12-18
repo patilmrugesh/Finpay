@@ -1,21 +1,20 @@
 # 💳 FinPay — Distributed Digital Wallet & Payment Platform
 
-**FinPay** is a distributed digital wallet and payment platform built with **Java 21, Spring Boot 3, PostgreSQL, Docker, Spring Cloud Gateway, OpenFeign, Resilience4j, Spring Security, JWT, and Angular**.
+**FinPay** is a distributed digital wallet and payment platform built with **Java 21, Spring Boot 4.1.1, Spring Cloud 2025.1.2, PostgreSQL 16, Redis 7, Apache Kafka (KRaft), Docker Compose, Spring Cloud Gateway Server WebMVC, OpenFeign, Resilience4j, Flyway, and Testcontainers**.
 
-The project is designed as a production-oriented microservices system that demonstrates:
+The project demonstrates:
 
-* 🔐 Perimeter security and JWT authentication
-* 💰 Digital wallet and payment processing
-* 🔄 Transactional idempotency
-* ⚡ Circuit breakers and rate limiting
-* 🔒 Database-per-service isolation
-* 🧵 Distributed request correlation and tracing
-* 🔐 Optimistic locking for concurrent wallet operations
-* 🐘 PostgreSQL with Flyway migrations
-* 🐳 Docker-based database infrastructure
-* 🧩 Service-to-service communication using OpenFeign
+* 🔐 Perimeter security, JWT authentication, header-spoofing protection, and wallet ownership enforcement
+* 💰 Digital wallet and payment processing with `BigDecimal(19,4)` fixed precision and DB `CHECK` constraints
+* 🔄 User- and operation-scoped idempotency with SHA-256 request payload hashing and stale `IN_PROGRESS` recovery
+* 🔁 Durable payment state machine (`INITIATED` → `PENDING_RECONCILIATION` / `SUCCESS` / `FAILED`) with automated reconciliation
+* 📤 Transactional Outbox (`FOR UPDATE SKIP LOCKED`) with at-least-once Kafka delivery, exponential backoff, and Dead Letter Topic (DLT) consumers
+* ⚡ Atomic Redis Lua per-user / per-IP rate limiting (with Resilience4j fallback) and circuit breakers
+* 🔒 Deterministic UUID-ordered pessimistic row locking (`SELECT ... FOR UPDATE`) preventing AB-BA deadlocks
+* 🐘 Database-per-service isolation in PostgreSQL with Flyway migrations and Hibernate `ddl-auto: validate`
+* 🧪 Automated JUnit 5, Mockito, Testcontainers (PostgreSQL & Redis), and 100-thread concurrency test suites
 
-> **Project status:** Backend services are operational. Angular frontend is planned/in development.
+> **Project status:** All 6 backend microservices are operational and verified via Docker Compose and Testcontainers. No frontend is implemented.
 
 ---
 
@@ -117,13 +116,14 @@ Database / Downstream Service
 
 # 📦 Services
 
-| Service              |   Port | Responsibility                                                    | Status     |
-| -------------------- | -----: | ----------------------------------------------------------------- | ---------- |
-| **API Gateway**      | `8083` | Routing, JWT validation, rate limiting, circuit breakers, tracing | 🟢 Active  |
-| **Auth Service**     | `8082` | Registration, authentication, JWT generation                      | 🟢 Active  |
-| **Wallet Service**   | `8084` | Wallets, balances, deposits, withdrawals, ledger transactions     | 🟢 Active  |
-| **Payment Service**  | `8086` | Payment processing, wallet orchestration, idempotency             | 🟢 Active  |
-| **Angular Frontend** | `4200` | Web user interface                                                | 🟡 Planned |
+| Service                  |   Port | Responsibility                                                                 | Status    |
+| ------------------------ | -----: | ------------------------------------------------------------------------------ | --------- |
+| **API Gateway**          | `8083` | Routing, JWT validation, Redis Lua per-user/IP rate limiting, circuit breakers | 🟢 Active |
+| **Auth Service**         | `8082` | Registration, authentication, BCrypt, JWT generation                           | 🟢 Active |
+| **Wallet Service**       | `8084` | Wallets, balances, deposits, withdrawals, P2P transfers, Transactional Outbox  | 🟢 Active |
+| **Payment Service**      | `8086` | Payment processing, scoped idempotency, reconciliation, OpenFeign client       | 🟢 Active |
+| **Notification Service** | `8085` | Kafka consumer (`wallet-transactions`), Redis deduplication, alert logging     | 🟢 Active |
+| **Audit Service**        | `8087` | Kafka consumer (`wallet-transactions`), PostgreSQL immutable audit log         | 🟢 Active |
 
 ---
 
@@ -132,19 +132,21 @@ Database / Downstream Service
 | Category              | Technology                             |
 | --------------------- | -------------------------------------- |
 | Language              | **Java 21**                            |
-| Backend               | **Spring Boot 3**                      |
+| Backend               | **Spring Boot 4.1.1**                  |
 | API Gateway           | **Spring Cloud Gateway Server WebMVC** |
 | Security              | **Spring Security + JWT**              |
-| Authentication        | **HMAC-SHA256 / HMAC-SHA384 JWT**      |
+| Authentication        | **HMAC-SHA384 JWT**                    |
 | Service Communication | **Spring Cloud OpenFeign**             |
-| Fault Tolerance       | **Resilience4j**                       |
-| Database              | **PostgreSQL**                         |
-| Persistence           | **Spring Data JPA / Hibernate**        |
+| Messaging             | **Apache Kafka (KRaft) + Transactional Outbox** |
+| Rate Limiting         | **Redis 7 (Atomic Lua) + Resilience4j fallback** |
+| Fault Tolerance       | **Resilience4j Circuit Breaker**       |
+| Database              | **PostgreSQL 16**                      |
+| Persistence           | **Spring Data JPA / Hibernate (`validate`)** |
 | Database Migrations   | **Flyway**                             |
-| Containerization      | **Docker / Docker Compose**            |
-| Observability         | **MDC + X-Correlation-ID**             |
-| Monetary Calculations | **BigDecimal**                         |
-| Frontend              | **Angular 17+**                        |
+| Containerization      | **Docker / Docker Compose (`docker-compose.prod.yml`)** |
+| Observability         | **MDC + X-Correlation-ID + Actuator + Micrometer** |
+| Monetary Calculations | **BigDecimal (19,4)**                  |
+| Testing               | **JUnit 5 + Mockito + Testcontainers** |
 | Build Tool            | **Maven**                              |
 
 ---
