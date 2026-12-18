@@ -18,6 +18,20 @@ import java.util.UUID;
 public class WalletController {
 
     private final WalletService walletService;
+    private final com.finpay.wallet_service.repository.OutboxEventRepository outboxEventRepository;
+    private final com.finpay.wallet_service.repository.WalletRepository walletRepository;
+    private final com.finpay.wallet_service.repository.WalletTransactionRepository transactionRepository;
+
+    @GetMapping("/internal/telemetry")
+    public ResponseEntity<java.util.Map<String, Object>> internalTelemetry() {
+        return ResponseEntity.ok(java.util.Map.of(
+                "outboxPending", outboxEventRepository.countByStatus("PENDING"),
+                "outboxPublished", outboxEventRepository.countByStatus("PUBLISHED"),
+                "outboxFailed", outboxEventRepository.countByStatus("FAILED"),
+                "totalWallets", walletRepository.count(),
+                "totalTransactions", transactionRepository.count()
+        ));
+    }
 
     private void verifyOwnership(UUID authenticatedUserId, UUID targetUserId) {
         if (!authenticatedUserId.equals(targetUserId)) {

@@ -47,14 +47,19 @@ class RedisRateLimiterTest {
 
         cf.destroy();
 
-        // Point to unreachable port to verify graceful fallback to Resilience4j
+        // Point to unreachable port to verify graceful fallback to Resilience4j (3/10s for paymentRateLimiter)
         LettuceConnectionFactory badCf = new LettuceConnectionFactory("localhost", 1);
         badCf.afterPropertiesSet();
         RedisRateLimiterService fallbackLimiter = new RedisRateLimiterService(
-                new StringRedisTemplate(badCf), RateLimiterRegistry.ofDefaults(), meterRegistry);
+                new StringRedisTemplate(badCf),
+                new com.finpay.gateway.config.RateLimiterFallbackConfig().rateLimiterRegistry(),
+                meterRegistry);
 
         assertTrue(fallbackLimiter.tryAcquire("paymentRateLimiter", userA, 3, 10_000));
-        assertTrue(meterRegistry.counter("finpay.ratelimit.redis.fallback", "limiter", "paymentRateLimiter").count() >= 1.0);
+        assertTrue(fallbackLimiter.tryAcquire("paymentRateLimiter", userA, 3, 10_000));
+        assertTrue(fallbackLimiter.tryAcquire("paymentRateLimiter", userA, 3, 10_000));
+        assertFalse(fallbackLimiter.tryAcquire("paymentRateLimiter", userA, 3, 10_000));
+        assertTrue(meterRegistry.counter("finpay.ratelimit.redis.fallback", "limiter", "paymentRateLimiter").count() >= 4.0);
         badCf.destroy();
     }
 }

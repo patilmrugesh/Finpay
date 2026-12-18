@@ -32,6 +32,17 @@ public class PaymentController {
     private final PaymentService paymentService;
     private final IdempotencyService idempotencyService;
     private final ObjectMapper objectMapper;
+    private final com.finpay.payment_service.repository.PaymentRepository paymentRepository;
+
+    @GetMapping("/internal/telemetry")
+    public ResponseEntity<Map<String, Object>> internalTelemetry() {
+        return ResponseEntity.ok(Map.of(
+                "totalPayments", paymentRepository.count(),
+                "pendingReconciliation", paymentRepository.findByStatusIn(java.util.List.of(PaymentStatus.PENDING_RECONCILIATION)).size(),
+                "successPayments", paymentRepository.findByStatusIn(java.util.List.of(PaymentStatus.SUCCESS)).size(),
+                "failedPayments", paymentRepository.findByStatusIn(java.util.List.of(PaymentStatus.FAILED)).size()
+        ));
+    }
 
     @PostMapping("/charge")
     public ResponseEntity<?> chargePayment(

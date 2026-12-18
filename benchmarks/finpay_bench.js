@@ -6,6 +6,7 @@ const users = JSON.parse(open('./users.json'));
 const BASE = __ENV.BASE_URL || 'http://localhost:8083';
 const SCENARIO = __ENV.SCENARIO || 'balance_reads';
 const VUS = parseInt(__ENV.VUS || '25', 10);
+const RUN_ID = __ENV.RUN_ID || String(Date.now());
 
 export const status2xx = new Counter('status_2xx');
 export const status409 = new Counter('status_409');
@@ -45,14 +46,14 @@ export default function () {
     res = http.get(`${BASE}/api/wallet/${user.userId}/transactions/paged?page=0&size=20`, { headers });
   } else if (SCENARIO === 'p2p_transfers') {
     const peer = users[(idx + 1) % users.length];
-    const ref = `k6-xfer-${__VU}-${__ITER}`;
+    const ref = `k6-xfer-${RUN_ID}-${__VU}-${__ITER}`;
     res = http.post(
       `${BASE}/api/wallet/${user.userId}/transfer`,
       JSON.stringify({ recipientUserId: peer.userId, amount: 1.00, description: 'k6', referenceId: ref }),
       { headers }
     );
   } else if (SCENARIO === 'deposits_withdrawals') {
-    const ref = `k6-wd-${__VU}-${__ITER}`;
+    const ref = `k6-wd-${RUN_ID}-${__VU}-${__ITER}`;
     res = http.post(
       `${BASE}/api/wallet/${user.userId}/withdraw`,
       JSON.stringify({ amount: 1.00, description: 'k6-wd', referenceId: ref }),
@@ -63,14 +64,14 @@ export default function () {
       const peer = users[(idx + 1) % users.length];
       res = http.post(
         `${BASE}/api/wallet/${user.userId}/transfer`,
-        JSON.stringify({ recipientUserId: peer.userId, amount: 1.00, description: 'k6-mix', referenceId: `k6-mix-${__VU}-${__ITER}` }),
+        JSON.stringify({ recipientUserId: peer.userId, amount: 1.00, description: 'k6-mix', referenceId: `k6-mix-${RUN_ID}-${__VU}-${__ITER}` }),
         { headers }
       );
     } else {
       res = http.get(`${BASE}/api/wallet/${user.userId}/balance`, { headers });
     }
   } else if (SCENARIO === 'payment_idempotency') {
-    const key = `k6-idem-${idx}-${Math.floor(__ITER / 2)}`;
+    const key = `k6-idem-${RUN_ID}-${idx}-${Math.floor(__ITER / 2)}`;
     res = http.post(
       `${BASE}/api/payments/charge`,
       JSON.stringify({ amount: 10.00, currency: 'INR', paymentMethod: 'UPI' }),

@@ -24,6 +24,15 @@ class WalletControllerSecurityTest {
     @Mock
     private WalletService walletService;
 
+    @Mock
+    private com.finpay.wallet_service.repository.OutboxEventRepository outboxEventRepository;
+
+    @Mock
+    private com.finpay.wallet_service.repository.WalletRepository walletRepository;
+
+    @Mock
+    private com.finpay.wallet_service.repository.WalletTransactionRepository transactionRepository;
+
     private MockMvc mockMvc;
 
     @BeforeEach
@@ -31,7 +40,8 @@ class WalletControllerSecurityTest {
         InternalGatewayFilter gatewayFilter = new InternalGatewayFilter();
         ReflectionTestUtils.setField(gatewayFilter, "expectedSecret", "test-secret");
 
-        mockMvc = MockMvcBuilders.standaloneSetup(new WalletController(walletService))
+        mockMvc = MockMvcBuilders.standaloneSetup(
+                        new WalletController(walletService, outboxEventRepository, walletRepository, transactionRepository))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .addFilters(gatewayFilter)
                 .build();

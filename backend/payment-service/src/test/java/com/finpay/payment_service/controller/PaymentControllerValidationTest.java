@@ -30,6 +30,9 @@ class PaymentControllerValidationTest {
     @Mock
     private IdempotencyService idempotencyService;
 
+    @Mock
+    private com.finpay.payment_service.repository.PaymentRepository paymentRepository;
+
     private MockMvc mockMvc;
 
     @BeforeEach
@@ -38,7 +41,7 @@ class PaymentControllerValidationTest {
         ReflectionTestUtils.setField(gatewayFilter, "internalGatewaySecret", "test-secret");
 
         mockMvc = MockMvcBuilders.standaloneSetup(
-                        new PaymentController(paymentService, idempotencyService, new ObjectMapper()))
+                        new PaymentController(paymentService, idempotencyService, new ObjectMapper(), paymentRepository))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .addFilters(gatewayFilter)
                 .build();
