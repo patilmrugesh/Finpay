@@ -1,0 +1,221 @@
+networks:
+  finpay-internal:
+    driver: bridge
+
+volumes:
+  postgres_data:
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: finpay-postgres
+    restart: unless-stopped
+    ports:
+      - "5439:5432"
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-finpay_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-finpay_secure_password_2026}
+      POSTGRES_MULTIPLE_DATABASES: finpay_auth_db,finpay_wallet_db,finpay_payment_db,finpay_audit_db
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./docker/init-multi-db.sh:/docker-entrypoint-initdb.d/init-multi-db.sh:ro
+    networks:
+      - finpay-internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-finpay_admin} -d postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: finpay-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    networks:
+      - finpay-internal
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  kafka:
+    image: bashj79/kafka-kraft:latest
+    container_name: finpay-kafka
+    restart: unless-stopped
+    ports:
+      - "9092:9092"
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: 'CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT'
+      KAFKA_LISTENERS: 'PLAINTEXT://0.0.0.0:29092,PLAINTEXT_HOST://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093'
+      KAFKA_ADVERTISED_LISTENERS: 'PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:9092'
+      KAFKA_INTER_BROKER_LISTENER_NAME: 'PLAINTEXT'
+      KAFKA_CONTROLLER_LISTENER_NAMES: 'CONTROLLER'
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+    networks:
+      - finpay-internal
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z localhost 9092 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+  auth-service:
+    build:
+      context: ./backend/auth-service
+      dockerfile: Dockerfile
+    container_name: finpay-auth-service
+    restart: unless-stopped
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/finpay_auth_db
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-finpay_admin}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-finpay_secure_password_2026}
+      JWT_SECRET: ${JWT_SECRET:-9a7e3d8b1c4f6a5e8d2c9b3a7f1e5d8c2b4a6e9f1d3c7b5a8e2d4f6c8a1b3d5e}
+      INTERNAL_GATEWAY_TOKEN: ${INTERNAL_GATEWAY_TOKEN:-finpay-internal-secret-key-2026}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - finpay-internal
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8082/actuator/health | grep -q UP || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  wallet-service:
+    build:
+      context: ./backend/wallet-service
+      dockerfile: Dockerfile
+    container_name: finpay-wallet-service
+    restart: unless-stopped
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/finpay_wallet_db
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-finpay_admin}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-finpay_secure_password_2026}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      INTERNAL_GATEWAY_TOKEN: ${INTERNAL_GATEWAY_TOKEN:-finpay-internal-secret-key-2026}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    networks:
+      - finpay-internal
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8084/actuator/health | grep -q UP || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  payment-service:
+    build:
+      context: ./backend/payment-service
+      dockerfile: Dockerfile
+    container_name: finpay-payment-service
+    restart: unless-stopped
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/finpay_payment_db
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-finpay_admin}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-finpay_secure_password_2026}
+      SERVICES_WALLET_URL: http://wallet-service:8084
+      INTERNAL_GATEWAY_TOKEN: ${INTERNAL_GATEWAY_TOKEN:-finpay-internal-secret-key-2026}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      wallet-service:
+        condition: service_healthy
+    networks:
+      - finpay-internal
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8086/actuator/health | grep -q UP || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  api-gateway:
+    build:
+      context: ./backend/api-gateway
+      dockerfile: Dockerfile
+    container_name: finpay-api-gateway
+    restart: unless-stopped
+    ports:
+      - "8083:8083"
+    environment:
+      SERVICES_AUTH_URL: http://auth-service:8082
+      SERVICES_WALLET_URL: http://wallet-service:8084
+      SERVICES_PAYMENT_URL: http://payment-service:8086
+      INTERNAL_GATEWAY_TOKEN: ${INTERNAL_GATEWAY_TOKEN:-finpay-internal-secret-key-2026}
+      JWT_SECRET: ${JWT_SECRET:-9a7e3d8b1c4f6a5e8d2c9b3a7f1e5d8c2b4a6e9f1d3c7b5a8e2d4f6c8a1b3d5e}
+    depends_on:
+      auth-service:
+        condition: service_healthy
+      wallet-service:
+        condition: service_healthy
+      payment-service:
+        condition: service_healthy
+    networks:
+      - finpay-internal
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8083/actuator/health | grep -q UP || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  notification-service:
+    build:
+      context: ./backend/notification-service
+      dockerfile: Dockerfile
+    container_name: finpay-notification-service
+    restart: unless-stopped
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      INTERNAL_GATEWAY_TOKEN: ${INTERNAL_GATEWAY_TOKEN:-finpay-internal-secret-key-2026}
+    depends_on:
+      kafka:
+        condition: service_healthy
+    networks:
+      - finpay-internal
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8085/actuator/health | grep -q UP || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  audit-service:
+    build:
+      context: ./backend/audit-service
+      dockerfile: Dockerfile
+    container_name: finpay-audit-service
+    restart: unless-stopped
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/finpay_audit_db
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-finpay_admin}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-finpay_secure_password_2026}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      INTERNAL_GATEWAY_TOKEN: ${INTERNAL_GATEWAY_TOKEN:-finpay-internal-secret-key-2026}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    networks:
+      - finpay-internal
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8087/actuator/health | grep -q UP || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
