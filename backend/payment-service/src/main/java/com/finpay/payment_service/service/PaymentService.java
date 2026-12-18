@@ -29,12 +29,19 @@ public class PaymentService {
     private final WalletClient walletClient;
     private final CircuitBreakerRegistry circuitBreakerRegistry;
 
-    // NO @Transactional here: network I/O won't hold the DB connection open
     public PaymentResponse processCharge(UUID userId, PaymentRequest request) {
+        return processCharge(userId, request, null);
+    }
+
+    // NO @Transactional here: network I/O won't hold the DB connection open
+    public PaymentResponse processCharge(UUID userId, PaymentRequest request, UUID idempotencyRecordId) {
         log.info("Initiating payment charge for userId: {}, amount: {}", userId, request.getAmount());
 
         // 1. Persist initial state in its own short-lived transaction
-        Payment payment = recordInitialPayment(userId, request);
+        String deterministicRef = idempotencyRecordId != null
+                ? "IDEM-" + idempotencyRecordId
+                : "MOCK-TXN-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+        Payment payment = recordInitialPayment(userId, request, deterministicRef);
 
         try {
             // 2. Mock Gateway Authorization Simulation
@@ -83,23 +90,30 @@ public class PaymentService {
     }
 
     @Transactional
-    public Payment recordInitialPayment(UUID userId, PaymentRequest request) {
+    public Payment recordInitialPayment(UUID userId, PaymentRequest request, String externalRef) {
         Payment payment = Payment.builder()
                 .userId(userId)
                 .amount(request.getAmount())
                 .currency(request.getCurrency() != null ? request.getCurrency() : "INR")
                 .paymentMethod(request.getPaymentMethod())
                 .status(PaymentStatus.INITIATED)
-                .externalTransactionReference("MOCK-TXN-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase())
+                .externalTransactionReference(externalRef)
                 .build();
         return paymentRepository.save(payment);
     }
 
     @Transactional
-    public PaymentResponse updatePaymentStatus(UUID paymentId, PaymentStatus status, String failureReason) {
+    public PaymentResponse updatePaymentStatus(UUID paymentId, PaymentStatus targetStatus, String failureReason) {
         Payment payment = paymentRepository.findById(paymentId)
                 .orElseThrow(() -> new IllegalStateException("Payment record not found: " + paymentId));
-        payment.setStatus(status);
+
+        PaymentStatus current = payment.getStatus();
+        if (current == PaymentStatus.SUCCESS || current == PaymentStatus.FAILED) {
+            log.warn("Ignoring state transition {} -> {} for terminal paymentId={}", current, targetStatus, paymentId);
+            return mapToResponse(payment);
+        }
+
+        payment.setStatus(targetStatus);
         payment.setFailureReason(failureReason);
         paymentRepository.save(payment);
         return mapToResponse(payment);

@@ -91,7 +91,7 @@ public class PaymentController {
         }
 
         try {
-            PaymentResponse response = paymentService.processCharge(userId, request);
+            PaymentResponse response = paymentService.processCharge(userId, request, idempotencyRecordId);
             int httpStatus = response.getStatus() == PaymentStatus.PENDING_RECONCILIATION
                     ? HttpStatus.ACCEPTED.value()
                     : HttpStatus.OK.value();

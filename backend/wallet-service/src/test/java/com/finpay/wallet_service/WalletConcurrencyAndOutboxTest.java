@@ -268,4 +268,48 @@ class WalletConcurrencyAndOutboxTest {
         assertEquals("PUBLISHED", afterRecovery.getStatus());
         assertNotNull(afterRecovery.getPublishedAt());
     }
+
+    @Test
+    void multipleOutboxPublishers_concurrentlyPublish20Events_eachPublishedOnce() throws Exception {
+        UUID userId = UUID.randomUUID();
+        walletService.createWallet(new WalletCreateRequest(userId));
+        outboxEventRepository.deleteAll();
+
+        for (int i = 0; i < 20; i++) {
+            walletService.deposit(userId, new TransactionRequest(
+                    new BigDecimal("10.00"), "multi-pub-" + i, null, "mp-" + i));
+        }
+        assertEquals(20, outboxEventRepository.countByStatus("PENDING"));
+
+        ConcurrentHashMap<String, AtomicInteger> sendCounts = new ConcurrentHashMap<>();
+        org.mockito.Mockito.doAnswer(inv -> {
+            String payload = inv.getArgument(2, String.class);
+            sendCounts.computeIfAbsent(payload, k -> new AtomicInteger()).incrementAndGet();
+            return CompletableFuture.completedFuture(null);
+        }).when(kafkaTemplate).send(anyString(), anyString(), anyString());
+
+        int publishers = 4;
+        ExecutorService pool = Executors.newFixedThreadPool(publishers);
+        CountDownLatch start = new CountDownLatch(1);
+        CountDownLatch done = new CountDownLatch(publishers);
+        for (int i = 0; i < publishers; i++) {
+            pool.submit(() -> {
+                try {
+                    start.await();
+                    outboxPublisher.publishPendingEvents();
+                } catch (Exception ignored) {
+                } finally {
+                    done.countDown();
+                }
+            });
+        }
+        start.countDown();
+        assertTrue(done.await(30, TimeUnit.SECONDS));
+        pool.shutdown();
+
+        assertEquals(20, outboxEventRepository.countByStatus("PUBLISHED"));
+        assertEquals(0, outboxEventRepository.countByStatus("PENDING"));
+        assertEquals(20, sendCounts.size());
+        sendCounts.values().forEach(count -> assertEquals(1, count.get()));
+    }
 }

@@ -67,6 +67,9 @@ class PaymentIdempotencyAndReconciliationTest {
     @Autowired
     private PaymentReconciliationService reconciliationService;
 
+    @Autowired
+    private com.finpay.payment_service.service.PaymentService paymentService;
+
     @MockitoBean
     private WalletClient walletClient;
 
@@ -246,5 +249,25 @@ class PaymentIdempotencyAndReconciliationTest {
         IdempotencyRecord idem = idempotencyRepository.findByPaymentId(pendingBody.getPaymentId()).orElseThrow();
         assertEquals("COMPLETED", idem.getStatus());
         assertEquals(200, idem.getHttpStatus());
+    }
+
+    @Test
+    void terminalSuccessPayment_cannotRegressToFailedOrPending() {
+        UUID userId = UUID.randomUUID();
+        when(walletClient.deposit(eq(userId), any(), eq(userId)))
+                .thenReturn(new WalletClient.TransactionResponse(
+                        UUID.randomUUID(), new BigDecimal("200.00"), "DEPOSIT", new BigDecimal("200.00"), Instant.now()));
+
+        ResponseEntity<?> resp = paymentController.chargePayment(
+                "term-" + UUID.randomUUID(), userId.toString(), chargeReq("200.00", PaymentMethod.UPI));
+        PaymentResponse body = assertInstanceOf(PaymentResponse.class, resp.getBody());
+        assertEquals(PaymentStatus.SUCCESS, body.getStatus());
+
+        paymentService.updatePaymentStatus(body.getPaymentId(), PaymentStatus.FAILED, "stale failure");
+        paymentService.updatePaymentStatus(body.getPaymentId(), PaymentStatus.PENDING_RECONCILIATION, "stale pending");
+
+        Payment persisted = paymentRepository.findById(body.getPaymentId()).orElseThrow();
+        assertEquals(PaymentStatus.SUCCESS, persisted.getStatus());
+        assertNull(persisted.getFailureReason());
     }
 }

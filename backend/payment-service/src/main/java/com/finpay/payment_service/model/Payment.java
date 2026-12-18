@@ -47,6 +47,11 @@ public class Payment {
     @Builder.Default
     private int reconciliationAttempts = 0;
 
+    @Version
+    @Column(nullable = false)
+    @Builder.Default
+    private Long version = 0L;
+
     @CreationTimestamp
     @Column(updatable = false)
     private LocalDateTime createdAt;
