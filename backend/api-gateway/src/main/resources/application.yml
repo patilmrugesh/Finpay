@@ -49,6 +49,13 @@ resilience4j:
         wait-duration-in-open-state: 10000ms
         register-health-indicator: true
 
+  timelimiter:
+    instances:
+      paymentCircuitBreaker:
+        timeout-duration: 5s
+      walletCircuitBreaker:
+        timeout-duration: 5s
+
   ratelimiter:
     instances:
       authRateLimiter:
