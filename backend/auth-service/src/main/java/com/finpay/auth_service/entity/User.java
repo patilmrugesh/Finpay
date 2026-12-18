@@ -25,6 +25,9 @@ public class User {
     @Column(nullable = false, unique = true)
     private String email;
 
+    @Column(name = "finpay_id", nullable = false, unique = true, length = 64)
+    private String finpayId;
+
     @Column(nullable = false)
     private String password;
 

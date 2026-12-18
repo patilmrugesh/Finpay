@@ -37,6 +37,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         return path.startsWith("/api/v1/auth/")
                 || path.startsWith("/api/auth/")
+                || path.equals("/api/users/availability")
                 || path.startsWith("/api/telemetry/")
                 || path.startsWith("/fallback/")
                 || path.startsWith("/actuator/");
@@ -48,6 +49,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             HttpServletResponse response,
             FilterChain filterChain)
             throws ServletException, IOException {
+
+        if (request.getRequestURI().startsWith("/api/users/internal")) {
+            response.setStatus(HttpStatus.FORBIDDEN.value());
+            response.setContentType("application/json");
+            response.getWriter().write("{\"status\":403,\"error\":\"Forbidden\",\"message\":\"Internal endpoint is not publicly accessible\"}");
+            return;
+        }
 
         // 1. Get Authorization header
         String authHeader = request.getHeader(HttpHeaders.AUTHORIZATION);

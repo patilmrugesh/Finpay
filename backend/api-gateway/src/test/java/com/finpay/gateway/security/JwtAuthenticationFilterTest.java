@@ -75,4 +75,28 @@ class JwtAuthenticationFilterTest {
 
         assertEquals(401, response.getStatus());
     }
+
+    @Test
+    void rejectsUnauthenticatedUserLookupWith401() throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/users/lookup?finpayId=bob@finpay");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        filter.doFilter(request, response, (req, res) -> fail("Chain should not proceed"));
+
+        assertEquals(401, response.getStatus());
+    }
+
+    @Test
+    void blocksInternalUserEndpointsAtGatewayEvenWithValidJwt() throws Exception {
+        UUID realUserId = UUID.randomUUID();
+        String token = generateToken(realUserId, "alice@finpay.test");
+
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/users/internal/resolve");
+        request.addHeader("Authorization", "Bearer " + token);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        filter.doFilter(request, response, (req, res) -> fail("Internal route must be blocked"));
+
+        assertEquals(403, response.getStatus());
+    }
 }

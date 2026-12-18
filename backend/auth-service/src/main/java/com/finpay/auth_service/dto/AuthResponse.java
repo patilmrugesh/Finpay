@@ -16,5 +16,6 @@ public class AuthResponse {
     private UUID userId;
     private String email;
     private String fullName;
+    private String finpayId;
     private String role;
 }

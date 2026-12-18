@@ -28,10 +28,12 @@ public class TelemetryController {
     private final String paymentUrl;
     private final String notificationUrl;
     private final String auditUrl;
+    private final boolean telemetryEnabled;
 
     public TelemetryController(
             StringRedisTemplate redisTemplate,
             @Value("${services.gateway.internal-token}") String internalToken,
+            @Value("${telemetry.enabled:false}") boolean telemetryEnabled,
             @Value("${services.auth.url:http://localhost:8082}") String authUrl,
             @Value("${services.wallet.url:http://localhost:8084}") String walletUrl,
             @Value("${services.payment.url:http://localhost:8086}") String paymentUrl,
@@ -39,6 +41,7 @@ public class TelemetryController {
             @Value("${services.audit.url:http://localhost:8087}") String auditUrl) {
         this.redisTemplate = redisTemplate;
         this.internalToken = internalToken;
+        this.telemetryEnabled = telemetryEnabled;
         this.authUrl = authUrl;
         this.walletUrl = walletUrl;
         this.paymentUrl = paymentUrl;
@@ -53,6 +56,13 @@ public class TelemetryController {
 
     @GetMapping("/overview")
     public ResponseEntity<Map<String, Object>> overview() {
+        if (!telemetryEnabled) {
+            return ResponseEntity.status(403).body(Map.of(
+                    "status", 403,
+                    "error", "Forbidden",
+                    "message", "Developer telemetry is disabled in this environment"
+            ));
+        }
         Map<String, String> services = new LinkedHashMap<>();
         services.put("api-gateway", "UP");
         services.put("auth-service", probeHealth(authUrl + "/actuator/health"));

@@ -103,6 +103,26 @@ public class GatewayRoutesConfig {
     }
 
     @Bean
+    public RouterFunction<ServerResponse> userAvailabilityRoute() {
+        return route("user-availability")
+                .route(method(HttpMethod.GET).and(path("/api/users/availability")), http())
+                .before(uri(authServiceUrl))
+                .before(addRequestHeader("X-Internal-Gateway-Token", internalToken))
+                .filter(rateLimitFilter("availabilityRateLimiter", 20, 10_000L, false))
+                .build();
+    }
+
+    @Bean
+    public RouterFunction<ServerResponse> userLookupRoute() {
+        return route("user-lookup")
+                .route(path("/api/users/lookup").or(path("/api/users/me")), http())
+                .before(uri(authServiceUrl))
+                .before(addRequestHeader("X-Internal-Gateway-Token", internalToken))
+                .filter(rateLimitFilter("userLookupRateLimiter", 20, 10_000L, true))
+                .build();
+    }
+
+    @Bean
     public RouterFunction<ServerResponse> walletRoute() {
         RequestPredicate allWalletPaths = path("/api/wallet/**");
 
