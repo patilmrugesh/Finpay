@@ -6,6 +6,7 @@ import com.finpay.notification_service.dto.TransactionCompletedEvent;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -17,6 +18,11 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
 @Testcontainers
 class NotificationConsumerIdempotencyTest {
@@ -33,13 +39,15 @@ class NotificationConsumerIdempotencyTest {
         ObjectMapper mapper = new ObjectMapper();
         mapper.findAndRegisterModules();
 
-        TransactionNotificationConsumer consumer = new TransactionNotificationConsumer(mapper, template);
+        SimpMessagingTemplate messagingTemplate = mock(SimpMessagingTemplate.class);
+        TransactionNotificationConsumer consumer = new TransactionNotificationConsumer(mapper, template, messagingTemplate);
         UUID eventId = UUID.randomUUID();
+        UUID recipientId = UUID.randomUUID();
         String json = mapper.writeValueAsString(TransactionCompletedEvent.builder()
                 .eventId(eventId)
                 .schemaVersion(1)
                 .eventType("DEPOSIT_COMPLETED")
-                .recipientUserId(UUID.randomUUID())
+                .recipientUserId(recipientId)
                 .amount(new BigDecimal("50.00"))
                 .currency("INR")
                 .timestamp(Instant.now())
@@ -48,6 +56,8 @@ class NotificationConsumerIdempotencyTest {
         consumer.consumeTransactionEvent(json);
         consumer.consumeTransactionEvent(json);
 
+        verify(messagingTemplate, times(1))
+                .convertAndSendToUser(eq(recipientId.toString()), eq("/queue/notifications"), any());
         assertTrue(Boolean.TRUE.equals(template.hasKey("notif:event:" + eventId)));
         assertEquals("1", template.opsForValue().get("notif:event:" + eventId));
         cf.destroy();

@@ -195,6 +195,8 @@ services:
       REDIS_HOST: redis
       REDIS_PORT: 6379
       INTERNAL_GATEWAY_TOKEN: ${INTERNAL_GATEWAY_TOKEN:-finpay-internal-secret-key-2026}
+      JWT_SECRET: ${JWT_SECRET:-9a7e3d8b1c4f6a5e8d2c9b3a7f1e5d8c2b4a6e9f1d3c7b5a8e2d4f6c8a1b3d5e}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173,http://localhost:4173}
     depends_on:
       kafka:
         condition: service_healthy
