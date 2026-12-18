@@ -1,7 +1,6 @@
 package com.finpay.gateway.config;
 
-import io.github.resilience4j.ratelimiter.RateLimiter;
-import io.github.resilience4j.ratelimiter.RateLimiterRegistry;
+import com.finpay.gateway.security.RedisRateLimiterService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -32,10 +31,10 @@ public class GatewayRoutesConfig {
     private final String authServiceUrl;
     private final String walletServiceUrl;
     private final String paymentServiceUrl;
-    private final RateLimiterRegistry rateLimiterRegistry;
+    private final RedisRateLimiterService rateLimiterService;
 
     public GatewayRoutesConfig(
-            RateLimiterRegistry rateLimiterRegistry,
+            RedisRateLimiterService rateLimiterService,
 
             @Value("${services.gateway.internal-token}")
             String internalToken,
@@ -49,7 +48,7 @@ public class GatewayRoutesConfig {
             @Value("${services.payment.url:http://localhost:8086}")
             String paymentServiceUrl) {
 
-        this.rateLimiterRegistry = rateLimiterRegistry;
+        this.rateLimiterService = rateLimiterService;
         this.internalToken = internalToken;
         this.authServiceUrl = authServiceUrl;
         this.walletServiceUrl = walletServiceUrl;
@@ -57,12 +56,18 @@ public class GatewayRoutesConfig {
     }
 
     private HandlerFilterFunction<ServerResponse, ServerResponse> rateLimitFilter(
-            String limiterName) {
+            String limiterName, int limit, long windowMillis, boolean keyByUser) {
 
         return (request, next) -> {
-            RateLimiter limiter = rateLimiterRegistry.rateLimiter(limiterName);
+            String subjectKey;
+            if (keyByUser) {
+                String userId = request.headers().firstHeader("X-User-Id");
+                subjectKey = (userId != null && !userId.isBlank()) ? "user:" + userId : "ip:" + extractClientIp(request);
+            } else {
+                subjectKey = "ip:" + extractClientIp(request);
+            }
 
-            if (!limiter.acquirePermission()) {
+            if (!rateLimiterService.tryAcquire(limiterName, subjectKey, limit, windowMillis)) {
                 return ServerResponse.status(HttpStatus.TOO_MANY_REQUESTS)
                         .contentType(MediaType.APPLICATION_JSON)
                         .body(Map.of(
@@ -77,13 +82,23 @@ public class GatewayRoutesConfig {
         };
     }
 
+    private String extractClientIp(org.springframework.web.servlet.function.ServerRequest request) {
+        String forwarded = request.headers().firstHeader("X-Forwarded-For");
+        if (forwarded != null && !forwarded.isBlank()) {
+            return forwarded.split(",")[0].trim();
+        }
+        return request.remoteAddress()
+                .map(addr -> addr.getAddress().getHostAddress())
+                .orElse("unknown");
+    }
+
     @Bean
     public RouterFunction<ServerResponse> authRoute() {
         return route("auth-service")
                 .route(path("/api/auth/**"), http())
                 .before(uri(authServiceUrl))
                 .before(addRequestHeader("X-Internal-Gateway-Token", internalToken))
-                .filter(rateLimitFilter("authRateLimiter"))
+                .filter(rateLimitFilter("authRateLimiter", 5, 10_000L, false))
                 .build();
     }
 
@@ -117,7 +132,7 @@ public class GatewayRoutesConfig {
                 .filter(circuitBreaker(
                         "paymentCircuitBreaker",
                         URI.create("forward:/fallback/payment")))
-                .filter(rateLimitFilter("paymentRateLimiter"))
+                .filter(rateLimitFilter("paymentRateLimiter", 3, 10_000L, true))
                 .build();
     }
 }

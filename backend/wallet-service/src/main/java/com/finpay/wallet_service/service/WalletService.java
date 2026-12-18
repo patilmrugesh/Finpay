@@ -319,6 +319,14 @@ public class WalletService {
         return transactions.stream().map(this::mapToHistoryResponse).collect(Collectors.toList());
     }
 
+    @Transactional
+    public org.springframework.data.domain.Page<TransactionHistoryResponse> getTransactionHistoryPaged(
+            UUID userId, org.springframework.data.domain.Pageable pageable) {
+        Wallet wallet = getOrCreateWalletByUserId(userId);
+        return transactionRepository.findByWalletIdOrderByTimestampDesc(wallet.getId(), pageable)
+                .map(this::mapToHistoryResponse);
+    }
+
     @Transactional(readOnly = true)
     public java.util.Optional<TransactionHistoryResponse> findTransactionByReference(UUID userId, String referenceId) {
         return walletRepository.findByUserId(userId)

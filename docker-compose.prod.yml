@@ -1,0 +1,9 @@
+# Production override: only api-gateway (:8083) is publicly exposed.
+# Usage: docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+services:
+  postgres:
+    ports: !reset []
+  redis:
+    ports: !reset []
+  kafka:
+    ports: !reset []

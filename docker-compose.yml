@@ -155,9 +155,13 @@ services:
       SERVICES_AUTH_URL: http://auth-service:8082
       SERVICES_WALLET_URL: http://wallet-service:8084
       SERVICES_PAYMENT_URL: http://payment-service:8086
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
       INTERNAL_GATEWAY_TOKEN: ${INTERNAL_GATEWAY_TOKEN:-finpay-internal-secret-key-2026}
       JWT_SECRET: ${JWT_SECRET:-9a7e3d8b1c4f6a5e8d2c9b3a7f1e5d8c2b4a6e9f1d3c7b5a8e2d4f6c8a1b3d5e}
     depends_on:
+      redis:
+        condition: service_healthy
       auth-service:
         condition: service_healthy
       wallet-service:
@@ -181,9 +185,13 @@ services:
     restart: unless-stopped
     environment:
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
       INTERNAL_GATEWAY_TOKEN: ${INTERNAL_GATEWAY_TOKEN:-finpay-internal-secret-key-2026}
     depends_on:
       kafka:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     networks:
       - finpay-internal

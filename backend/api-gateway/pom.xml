@@ -65,10 +65,16 @@
 			<version>2.2.0</version>
 		</dependency>
 
-		<!-- Spring Boot Actuator for health checks -->
+		<!-- Spring Boot Actuator for health checks & metrics -->
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-actuator</artifactId>
+		</dependency>
+
+		<!-- Redis for per-user / per-IP distributed rate limiting -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-data-redis</artifactId>
 		</dependency>
 
 		<!-- Lombok -->

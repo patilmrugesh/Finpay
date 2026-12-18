@@ -94,6 +94,18 @@ public class WalletController {
         return ResponseEntity.ok(response);
     }
 
+    @GetMapping("/{userId}/transactions/paged")
+    public ResponseEntity<org.springframework.data.domain.Page<TransactionHistoryResponse>> getTransactionsPaged(
+            @RequestHeader("X-User-Id") UUID authenticatedUserId,
+            @PathVariable UUID userId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        verifyOwnership(authenticatedUserId, userId);
+        int boundedSize = Math.min(Math.max(size, 1), 100);
+        return ResponseEntity.ok(walletService.getTransactionHistoryPaged(
+                userId, org.springframework.data.domain.PageRequest.of(Math.max(page, 0), boundedSize)));
+    }
+
     @GetMapping("/{userId}/transactions/reference/{referenceId}")
     public ResponseEntity<TransactionHistoryResponse> getTransactionByReference(
             @RequestHeader("X-User-Id") UUID authenticatedUserId,

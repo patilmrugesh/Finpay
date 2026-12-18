@@ -127,4 +127,22 @@ public class PaymentController {
         }
         return ResponseEntity.ok(paymentService.getUserPayments(UUID.fromString(headerUserId)));
     }
+
+    @GetMapping("/history/paged")
+    public ResponseEntity<?> getPaymentHistoryPaged(
+            @RequestHeader(value = "X-User-Id", required = false) String headerUserId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        if (headerUserId == null || headerUserId.isBlank()) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of(
+                    "status", 400,
+                    "error", "Bad Request",
+                    "message", "Missing X-User-Id header."
+            ));
+        }
+        int boundedSize = Math.min(Math.max(size, 1), 100);
+        return ResponseEntity.ok(paymentService.getUserPaymentsPaged(
+                UUID.fromString(headerUserId),
+                org.springframework.data.domain.PageRequest.of(Math.max(page, 0), boundedSize)));
+    }
 }

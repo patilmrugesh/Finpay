@@ -112,6 +112,12 @@ public class PaymentService {
                 .toList();
     }
 
+    public org.springframework.data.domain.Page<PaymentResponse> getUserPaymentsPaged(
+            UUID userId, org.springframework.data.domain.Pageable pageable) {
+        return paymentRepository.findByUserIdOrderByCreatedAtDesc(userId, pageable)
+                .map(this::mapToResponse);
+    }
+
     private boolean simulateExternalGateway(PaymentRequest request) {
         return request.getAmount().remainder(new BigDecimal("1000")).compareTo(new BigDecimal("999.00")) != 0;
     }
