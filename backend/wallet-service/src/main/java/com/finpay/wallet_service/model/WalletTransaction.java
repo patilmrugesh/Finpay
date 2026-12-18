@@ -40,11 +40,24 @@ public class WalletTransaction {
     @Column(name = "counterparty_id")
     private UUID counterpartyId;
 
+    @Column(name = "counterparty_user_id")
+    private UUID counterpartyUserId;
+
+    @Column(name = "counterparty_name", length = 255)
+    private String counterpartyName;
+
+    @Column(name = "counterparty_finpay_id", length = 64)
+    private String counterpartyFinpayId;
+
     @Column(name = "description")
     private String description;
 
     @Column(name = "reference_id")
     private String referenceId;
+
+    @Builder.Default
+    @Column(name = "status", nullable = false, length = 20)
+    private String status = "COMPLETED";
 
     @CreationTimestamp
     @Column(nullable = false, updatable = false)

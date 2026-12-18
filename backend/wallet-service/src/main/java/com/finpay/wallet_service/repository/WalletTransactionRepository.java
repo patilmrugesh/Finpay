@@ -14,5 +14,6 @@ import java.util.UUID;
 public interface WalletTransactionRepository extends JpaRepository<WalletTransaction, UUID> {
     List<WalletTransaction> findByWalletIdOrderByTimestampDesc(UUID walletId);
     Page<WalletTransaction> findByWalletIdOrderByTimestampDesc(UUID walletId, Pageable pageable);
+    Page<WalletTransaction> findByWalletIdAndCounterpartyUserIdOrderByTimestampDesc(UUID walletId, UUID counterpartyUserId, Pageable pageable);
     Optional<WalletTransaction> findByWalletIdAndReferenceId(UUID walletId, String referenceId);
 }

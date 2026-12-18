@@ -11,8 +11,8 @@ import java.util.stream.Collectors;
 @ControllerAdvice
 public class GlobalExceptionHandler {
 
-    @ExceptionHandler(WalletNotFoundException.class)
-    public ResponseEntity<ApiError> handleWalletNotFound(WalletNotFoundException ex) {
+    @ExceptionHandler({WalletNotFoundException.class, java.util.NoSuchElementException.class})
+    public ResponseEntity<ApiError> handleWalletNotFound(RuntimeException ex) {
         ApiError error = new ApiError(HttpStatus.NOT_FOUND.value(), HttpStatus.NOT_FOUND.getReasonPhrase(), ex.getMessage());
         return new ResponseEntity<>(error, HttpStatus.NOT_FOUND);
     }

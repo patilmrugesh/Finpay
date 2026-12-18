@@ -8,8 +8,12 @@ public record TransferResponse(
         UUID transactionId,
         UUID senderUserId,
         UUID recipientUserId,
+        String recipientName,
+        String recipientFinpayId,
         BigDecimal amount,
         BigDecimal senderRemainingBalance,
+        String note,
+        String referenceId,
         String status,
         Instant timestamp
 ) {}

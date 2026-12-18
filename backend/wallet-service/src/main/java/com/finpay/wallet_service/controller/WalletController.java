@@ -48,9 +48,35 @@ public class WalletController {
         verifyOwnership(authenticatedUserId, userId);
         String refId = (idempotencyKey != null && !idempotencyKey.isBlank()) ? idempotencyKey : request.referenceId();
         TransferRequest effectiveRequest = new TransferRequest(
-                request.recipientUserId(), request.amount(), request.description(), refId);
+                request.recipientUserId(),
+                request.recipientFinpayId(),
+                request.amount(),
+                request.description(),
+                request.note(),
+                refId);
         TransferResponse response = walletService.transferFunds(userId, effectiveRequest);
         return ResponseEntity.ok(response);
+    }
+
+    @GetMapping("/{userId}/contacts")
+    public ResponseEntity<List<ContactSummaryResponse>> getRecentContacts(
+            @RequestHeader("X-User-Id") UUID authenticatedUserId,
+            @PathVariable UUID userId) {
+        verifyOwnership(authenticatedUserId, userId);
+        return ResponseEntity.ok(walletService.getRecentContacts(userId));
+    }
+
+    @GetMapping("/{userId}/conversations/{peerUserId}")
+    public ResponseEntity<org.springframework.data.domain.Page<TransactionHistoryResponse>> getConversationHistory(
+            @RequestHeader("X-User-Id") UUID authenticatedUserId,
+            @PathVariable UUID userId,
+            @PathVariable UUID peerUserId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        verifyOwnership(authenticatedUserId, userId);
+        int boundedSize = Math.min(Math.max(size, 1), 100);
+        return ResponseEntity.ok(walletService.getConversationHistory(
+                userId, peerUserId, org.springframework.data.domain.PageRequest.of(Math.max(page, 0), boundedSize)));
     }
 
     @PostMapping("/create")

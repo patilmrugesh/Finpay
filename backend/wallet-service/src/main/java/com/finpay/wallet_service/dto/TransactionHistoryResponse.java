@@ -9,7 +9,11 @@ public record TransactionHistoryResponse(
         String transactionType,
         BigDecimal amount,
         UUID counterpartyId,
+        UUID counterpartyUserId,
+        String counterpartyName,
+        String counterpartyFinpayId,
         String description,
         String referenceId,
+        String status,
         Instant timestamp
 ) {}

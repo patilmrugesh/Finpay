@@ -1,5 +1,6 @@
 package com.finpay.wallet_service.service;
 
+import com.finpay.wallet_service.client.AuthIdentityClient;
 import com.finpay.wallet_service.dto.*;
 import com.finpay.wallet_service.event.TransactionCompletedEvent;
 import com.finpay.wallet_service.exception.IdempotencyConflictException;
@@ -32,6 +33,8 @@ public class WalletService {
     private final OutboxService outboxService;
     private final WalletRepository walletRepository;
     private final WalletTransactionRepository transactionRepository;
+    private final AuthIdentityClient authIdentityClient;
+    private final WalletTransferExecutor walletTransferExecutor;
 
     @Transactional
     public WalletResponse createWallet(WalletCreateRequest request) {
@@ -211,104 +214,79 @@ public class WalletService {
         );
     }
 
-    @Transactional
     public TransferResponse transferFunds(UUID senderUserId, TransferRequest request) {
         requirePositiveAmount(request.amount());
-        if (senderUserId.equals(request.recipientUserId())) {
+
+        UserIdentityDto recipientIdentity = null;
+        UUID recipientUserId;
+        boolean autoCreateRecipientWallet = false;
+
+        if (request.recipientFinpayId() != null && !request.recipientFinpayId().isBlank()) {
+            recipientIdentity = authIdentityClient.resolveByFinpayId(request.recipientFinpayId());
+            recipientUserId = recipientIdentity.userId();
+            autoCreateRecipientWallet = true;
+        } else if (request.recipientUserId() != null) {
+            recipientUserId = request.recipientUserId();
+            recipientIdentity = authIdentityClient.getByUserId(recipientUserId).orElse(null);
+            autoCreateRecipientWallet = (recipientIdentity != null);
+        } else {
+            throw new IllegalArgumentException("Recipient FinPay ID or user ID is required");
+        }
+
+        if (senderUserId.equals(recipientUserId)) {
             throw new IllegalArgumentException("Cannot transfer funds to your own wallet");
         }
 
-        UUID firstId = senderUserId.compareTo(request.recipientUserId()) < 0 ? senderUserId : request.recipientUserId();
-        UUID secondId = senderUserId.compareTo(request.recipientUserId()) < 0 ? request.recipientUserId() : senderUserId;
+        UserIdentityDto senderIdentity = authIdentityClient.getByUserId(senderUserId).orElse(null);
+        String effectiveNote = (request.note() != null && !request.note().isBlank())
+                ? request.note()
+                : request.description();
 
-        Wallet firstWallet = getLockedWallet(firstId);
-        Wallet secondWallet = getLockedWallet(secondId);
-
-        Wallet senderWallet = senderUserId.equals(firstId) ? firstWallet : secondWallet;
-        Wallet recipientWallet = senderUserId.equals(firstId) ? secondWallet : firstWallet;
-
-        requireActiveWallet(senderWallet);
-        requireActiveWallet(recipientWallet);
-
-        if (!senderWallet.getCurrency().equalsIgnoreCase(recipientWallet.getCurrency())) {
-            throw new IllegalArgumentException("Currency mismatch between sender and recipient wallets");
-        }
-
-        String effectiveRefId = (request.referenceId() != null && !request.referenceId().isBlank())
-                ? request.referenceId()
-                : UUID.randomUUID().toString();
-
-        var existingDebit = transactionRepository.findByWalletIdAndReferenceId(senderWallet.getId(), effectiveRefId);
-        if (existingDebit.isPresent()) {
-            WalletTransaction tx = existingDebit.get();
-            if (tx.getTransactionType() != TransactionType.TRANSFER_SENT
-                    || tx.getAmount().compareTo(request.amount()) != 0
-                    || !recipientWallet.getId().equals(tx.getCounterpartyId())) {
-                throw new IdempotencyConflictException("Reference ID already used with different transfer parameters: " + effectiveRefId);
-            }
-            log.info("Duplicate transfer transaction ignored for referenceId: {}", effectiveRefId);
-            return new TransferResponse(
-                    tx.getId(),
-                    senderUserId,
-                    request.recipientUserId(),
-                    tx.getAmount(),
-                    senderWallet.getBalance(),
-                    "COMPLETED",
-                    tx.getTimestamp()
-            );
-        }
-
-        if (senderWallet.getBalance().compareTo(request.amount()) < 0) {
-            throw new InsufficientFundsException("Insufficient funds. Current balance: " + senderWallet.getBalance());
-        }
-
-        senderWallet.setBalance(senderWallet.getBalance().subtract(request.amount()));
-        recipientWallet.setBalance(recipientWallet.getBalance().add(request.amount()));
-
-        walletRepository.save(senderWallet);
-        walletRepository.save(recipientWallet);
-
-        WalletTransaction debitTx = WalletTransaction.builder()
-                .walletId(senderWallet.getId())
-                .transactionType(TransactionType.TRANSFER_SENT)
-                .amount(request.amount())
-                .counterpartyId(recipientWallet.getId())
-                .description(request.description() != null ? request.description() : "Transfer Sent")
-                .referenceId(effectiveRefId)
-                .build();
-        WalletTransaction savedDebit = transactionRepository.saveAndFlush(debitTx);
-
-        WalletTransaction creditTx = WalletTransaction.builder()
-                .walletId(recipientWallet.getId())
-                .transactionType(TransactionType.TRANSFER_RECEIVED)
-                .amount(request.amount())
-                .counterpartyId(senderWallet.getId())
-                .description(request.description() != null ? request.description() : "Transfer Received")
-                .referenceId(effectiveRefId)
-                .build();
-        transactionRepository.save(creditTx);
-
-        outboxService.enqueue("WALLET", senderWallet.getId(), TransactionCompletedEvent.builder()
-                .eventId(UUID.randomUUID())
-                .schemaVersion(1)
-                .eventType("TRANSFER_COMPLETED")
-                .senderUserId(senderUserId)
-                .recipientUserId(request.recipientUserId())
-                .amount(request.amount())
-                .currency(senderWallet.getCurrency())
-                .correlationId(MDC.get("correlationId"))
-                .timestamp(Instant.now())
-                .build());
-
-        return new TransferResponse(
-                savedDebit.getId(),
+        return walletTransferExecutor.executeLockedTransfer(
                 senderUserId,
-                request.recipientUserId(),
+                recipientUserId,
+                senderIdentity,
+                recipientIdentity,
+                autoCreateRecipientWallet,
                 request.amount(),
-                senderWallet.getBalance(),
-                "COMPLETED",
-                savedDebit.getTimestamp()
+                effectiveNote,
+                request.referenceId()
         );
+    }
+
+    @Transactional
+    public List<ContactSummaryResponse> getRecentContacts(UUID userId) {
+        Wallet wallet = getOrCreateWalletByUserId(userId);
+        List<WalletTransaction> recent = transactionRepository.findByWalletIdOrderByTimestampDesc(
+                wallet.getId(), org.springframework.data.domain.PageRequest.of(0, 200)).getContent();
+
+        java.util.Map<UUID, ContactSummaryResponse> contactsByPeer = new java.util.LinkedHashMap<>();
+        for (WalletTransaction tx : recent) {
+            if (tx.getCounterpartyUserId() == null) {
+                continue;
+            }
+            if (!contactsByPeer.containsKey(tx.getCounterpartyUserId())) {
+                contactsByPeer.put(tx.getCounterpartyUserId(), new ContactSummaryResponse(
+                        tx.getCounterpartyUserId(),
+                        tx.getCounterpartyName(),
+                        tx.getCounterpartyFinpayId(),
+                        tx.getAmount(),
+                        tx.getTransactionType().name(),
+                        tx.getDescription(),
+                        tx.getTimestamp()
+                ));
+            }
+        }
+        return new java.util.ArrayList<>(contactsByPeer.values());
+    }
+
+    @Transactional
+    public org.springframework.data.domain.Page<TransactionHistoryResponse> getConversationHistory(
+            UUID userId, UUID peerUserId, org.springframework.data.domain.Pageable pageable) {
+        Wallet wallet = getOrCreateWalletByUserId(userId);
+        return transactionRepository.findByWalletIdAndCounterpartyUserIdOrderByTimestampDesc(
+                        wallet.getId(), peerUserId, pageable)
+                .map(this::mapToHistoryResponse);
     }
 
     @Transactional
@@ -340,8 +318,12 @@ public class WalletService {
                 tx.getTransactionType().name(),
                 tx.getAmount(),
                 tx.getCounterpartyId(),
+                tx.getCounterpartyUserId(),
+                tx.getCounterpartyName(),
+                tx.getCounterpartyFinpayId(),
                 tx.getDescription(),
                 tx.getReferenceId(),
+                tx.getStatus() != null ? tx.getStatus() : "COMPLETED",
                 tx.getTimestamp()
         );
     }
