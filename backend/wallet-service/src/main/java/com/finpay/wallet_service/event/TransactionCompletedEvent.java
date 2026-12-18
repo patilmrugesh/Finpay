@@ -15,7 +15,9 @@ import java.util.UUID;
 @NoArgsConstructor
 public class TransactionCompletedEvent {
     private UUID eventId;
-    private String eventType; // "TRANSFER_COMPLETED", "DEPOSIT_COMPLETED"
+    @Builder.Default
+    private int schemaVersion = 1;
+    private String eventType; // "TRANSFER_COMPLETED", "DEPOSIT_COMPLETED", "WITHDRAWAL_COMPLETED"
     private UUID senderUserId;
     private UUID recipientUserId;
     private BigDecimal amount;

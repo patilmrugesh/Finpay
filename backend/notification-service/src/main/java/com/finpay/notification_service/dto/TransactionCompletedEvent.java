@@ -1,5 +1,6 @@
 package com.finpay.notification_service.dto;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -13,8 +14,11 @@ import java.util.UUID;
 @Builder
 @AllArgsConstructor
 @NoArgsConstructor
+@JsonIgnoreProperties(ignoreUnknown = true)
 public class TransactionCompletedEvent {
     private UUID eventId;
+    @Builder.Default
+    private int schemaVersion = 1;
     private String eventType;
     private UUID senderUserId;
     private UUID recipientUserId;

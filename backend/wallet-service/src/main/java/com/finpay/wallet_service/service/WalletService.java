@@ -15,7 +15,6 @@ import com.finpay.wallet_service.repository.WalletTransactionRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,7 +29,7 @@ import java.util.stream.Collectors;
 @Slf4j
 public class WalletService {
 
-    private final ApplicationEventPublisher eventPublisher;
+    private final OutboxService outboxService;
     private final WalletRepository walletRepository;
     private final WalletTransactionRepository transactionRepository;
 
@@ -128,8 +127,9 @@ public class WalletService {
 
         WalletTransaction savedTransaction = transactionRepository.saveAndFlush(transaction);
 
-        eventPublisher.publishEvent(TransactionCompletedEvent.builder()
+        outboxService.enqueue("WALLET", wallet.getId(), TransactionCompletedEvent.builder()
                 .eventId(UUID.randomUUID())
+                .schemaVersion(1)
                 .eventType("DEPOSIT_COMPLETED")
                 .senderUserId(null)
                 .recipientUserId(userId)
@@ -190,8 +190,9 @@ public class WalletService {
 
         WalletTransaction savedTransaction = transactionRepository.saveAndFlush(transaction);
 
-        eventPublisher.publishEvent(TransactionCompletedEvent.builder()
+        outboxService.enqueue("WALLET", wallet.getId(), TransactionCompletedEvent.builder()
                 .eventId(UUID.randomUUID())
+                .schemaVersion(1)
                 .eventType("WITHDRAWAL_COMPLETED")
                 .senderUserId(userId)
                 .recipientUserId(null)
@@ -287,8 +288,9 @@ public class WalletService {
                 .build();
         transactionRepository.save(creditTx);
 
-        eventPublisher.publishEvent(TransactionCompletedEvent.builder()
+        outboxService.enqueue("WALLET", senderWallet.getId(), TransactionCompletedEvent.builder()
                 .eventId(UUID.randomUUID())
+                .schemaVersion(1)
                 .eventType("TRANSFER_COMPLETED")
                 .senderUserId(senderUserId)
                 .recipientUserId(request.recipientUserId())
