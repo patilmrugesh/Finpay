@@ -14,7 +14,16 @@ The project demonstrates:
 * 🐘 Database-per-service isolation in PostgreSQL with Flyway migrations and Hibernate `ddl-auto: validate`
 * 🧪 Automated JUnit 5, Mockito, Testcontainers (PostgreSQL & Redis), and 100-thread concurrency test suites
 
-> **Project status:** All 6 backend microservices are operational and verified via Docker Compose and Testcontainers. No frontend is implemented.
+> **Project status:** All 6 backend microservices and the React/TypeScript frontend are operational and verified via Docker Compose, Testcontainers, Vitest, and Playwright.
+
+## 📸 Screenshots
+
+| Landing Page | Wallet Dashboard | Engineering Console |
+| :---: | :---: | :---: |
+| ![Landing](docs/screenshots/landing-desktop-dark.png) | ![Dashboard](docs/screenshots/dashboard-desktop.png) | ![Console](docs/screenshots/console-desktop.png) |
+
+- Architecture Decision Records: [docs/ADR.md](docs/ADR.md)
+- Deployment Guide: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)
 
 ---
 
