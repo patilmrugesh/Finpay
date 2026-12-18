@@ -15,10 +15,14 @@ import {
   ArrowDownLeft,
   ArrowLeftRight,
   ArrowUpRight,
+  Check,
+  Copy,
   PlusCircle,
+  QrCode,
   RefreshCw,
   Wallet,
 } from 'lucide-react';
+import { useState } from 'react';
 import { finpayApi, WalletTransaction } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { formatCurrency, formatDateTime } from '@/lib/utils';
@@ -26,6 +30,14 @@ import { Badge, Button, Card, Skeleton } from '@/components/ui/primitives';
 
 export default function DashboardPage() {
   const { user, token } = useAuth();
+  const [copiedId, setCopiedId] = useState(false);
+
+  const copyFinpayId = async () => {
+    if (!user?.finpayId) return;
+    await navigator.clipboard.writeText(user.finpayId);
+    setCopiedId(true);
+    setTimeout(() => setCopiedId(false), 1800);
+  };
 
   const balanceQuery = useQuery({
     queryKey: ['wallet', 'balance', user?.userId],
@@ -78,23 +90,45 @@ export default function DashboardPage() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Wallet Overview</h1>
-          <p className="text-sm text-zinc-500 dark:text-zinc-400">
-            Authoritative PostgreSQL ledger balance and real-time cash flow.
-          </p>
+          <h1 className="text-2xl font-semibold tracking-tight">
+            Welcome back{user?.fullName ? `, ${user.fullName.split(' ')[0]}` : ''}
+          </h1>
+          <div className="flex items-center gap-2 mt-1 text-sm text-zinc-500 dark:text-zinc-400">
+            <span>FinPay ID:</span>
+            <span className="font-medium text-emerald-600 dark:text-emerald-400">
+              {user?.finpayId || user?.email}
+            </span>
+            {user?.finpayId && (
+              <button
+                type="button"
+                aria-label="Copy FinPay ID"
+                onClick={copyFinpayId}
+                className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+              >
+                {copiedId ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
+                {copiedId ? 'Copied' : 'Copy'}
+              </button>
+            )}
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="outline" size="sm" onClick={refetchAll} disabled={balanceQuery.isFetching}>
             <RefreshCw className={`h-4 w-4 ${balanceQuery.isFetching ? 'animate-spin' : ''}`} />
             Refresh
           </Button>
+          <Link to="/receive">
+            <Button variant="secondary" size="sm">
+              <QrCode className="h-4 w-4" />
+              Receive
+            </Button>
+          </Link>
           <Link to="/funding">
             <Button variant="secondary" size="sm">
               <PlusCircle className="h-4 w-4" />
-              Add / Withdraw
+              My Wallet
             </Button>
           </Link>
-          <Link to="/transfer">
+          <Link to="/people">
             <Button size="sm">
               <ArrowLeftRight className="h-4 w-4" />
               Send Money
@@ -125,7 +159,7 @@ export default function DashboardPage() {
             </motion.div>
           )}
           <div className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
-            Currency: {balanceQuery.data?.currency ?? 'INR'} · Pessimistic lock protected
+            Simulated {balanceQuery.data?.currency ?? 'INR'} wallet
           </div>
         </Card>
 
@@ -171,10 +205,10 @@ export default function DashboardPage() {
             <div>
               <h2 className="text-base font-semibold">Cash Flow</h2>
               <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                Aggregated from your PostgreSQL ledger entries
+                Summary of your deposits, transfers, and withdrawals
               </p>
             </div>
-            <Badge variant="emerald">Live Ledger</Badge>
+            <Badge variant="emerald">Updated</Badge>
           </div>
 
           {txQuery.isLoading ? (
@@ -249,9 +283,12 @@ export default function DashboardPage() {
                   <div key={tx.id} className="py-3 flex items-center justify-between gap-3">
                     <div className="min-w-0">
                       <p className="text-sm font-medium truncate">
-                        {tx.description || tx.transactionType.replace('_', ' ')}
+                        {tx.counterpartyName
+                          ? `${tx.transactionType === 'TRANSFER_SENT' ? 'To' : 'From'} ${tx.counterpartyName}`
+                          : tx.description || tx.transactionType.replace('_', ' ')}
                       </p>
                       <p className="text-xs text-zinc-500 dark:text-zinc-400 truncate">
+                        {tx.counterpartyFinpayId ? `${tx.counterpartyFinpayId} · ` : ''}
                         {formatDateTime(tx.timestamp)}
                       </p>
                     </div>

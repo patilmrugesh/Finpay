@@ -1,10 +1,10 @@
-import { useState } from 'react';
-import { useLocation, useNavigate, Link } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { useLocation, useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Eye, EyeOff, Lock, Mail, ShieldCheck, User } from 'lucide-react';
-import { ApiError, finpayApi } from '@/lib/api';
+import { AtSign, CheckCircle2, Eye, EyeOff, Loader2, Lock, Mail, ShieldCheck, User, XCircle } from 'lucide-react';
+import { ApiError, FinpayIdAvailability, finpayApi } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { Badge, Button, Card, Input } from '@/components/ui/primitives';
 
@@ -15,15 +15,34 @@ const loginSchema = z.object({
 
 const registerSchema = loginSchema.extend({
   fullName: z.string().min(2, 'Full name must be at least 2 characters'),
+  finpayId: z
+    .string()
+    .min(3, 'FinPay ID must be at least 3 characters')
+    .max(32, 'FinPay ID is too long')
+    .regex(
+      /^[a-zA-Z0-9][a-zA-Z0-9._-]{1,22}[a-zA-Z0-9](@finpay)?$/i,
+      'Use 3–24 letters, numbers, dots, underscores, or hyphens'
+    ),
 });
 
 type LoginValues = z.infer<typeof loginSchema>;
 type RegisterValues = z.infer<typeof registerSchema>;
 
+function normalizeFinpayHandle(raw: string): string {
+  const trimmed = raw.trim().toLowerCase();
+  if (!trimmed) return '';
+  return trimmed.includes('@') ? trimmed : `${trimmed}@finpay`;
+}
+
 export default function AuthPage() {
-  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [searchParams] = useSearchParams();
+  const initialMode = searchParams.get('mode') === 'register' ? 'register' : 'login';
+  const [mode, setMode] = useState<'login' | 'register'>(initialMode);
   const [showPassword, setShowPassword] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
+  const [availability, setAvailability] = useState<FinpayIdAvailability | null>(null);
+  const [checkingId, setCheckingId] = useState(false);
+
   const { setSession, sessionExpiredMessage, clearExpiredMessage } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -36,8 +55,31 @@ export default function AuthPage() {
 
   const registerForm = useForm<RegisterValues>({
     resolver: zodResolver(registerSchema),
-    defaultValues: { fullName: '', email: '', password: '' },
+    defaultValues: { fullName: '', email: '', finpayId: '', password: '' },
   });
+
+  const watchedFinpayId = registerForm.watch('finpayId');
+
+  useEffect(() => {
+    if (mode !== 'register') return;
+    const raw = (watchedFinpayId || '').trim();
+    if (raw.length < 3) {
+      setAvailability(null);
+      return;
+    }
+    const timer = setTimeout(async () => {
+      setCheckingId(true);
+      try {
+        const res = await finpayApi.checkFinpayIdAvailability(normalizeFinpayHandle(raw));
+        setAvailability(res);
+      } catch {
+        setAvailability(null);
+      } finally {
+        setCheckingId(false);
+      }
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [watchedFinpayId, mode]);
 
   const handleLogin = async (values: LoginValues) => {
     setServerError(null);
@@ -55,7 +97,12 @@ export default function AuthPage() {
     setServerError(null);
     clearExpiredMessage();
     try {
-      const auth = await finpayApi.register(values);
+      const auth = await finpayApi.register({
+        fullName: values.fullName,
+        email: values.email,
+        finpayId: normalizeFinpayHandle(values.finpayId),
+        password: values.password,
+      });
       setSession(auth);
       navigate('/dashboard', { replace: true });
     } catch (err) {
@@ -74,14 +121,14 @@ export default function AuthPage() {
 
       <Card className="w-full max-w-md p-6 sm:p-8 space-y-6">
         <div className="space-y-2 text-center">
-          <Badge variant="indigo">Simulated Fintech Environment</Badge>
+          <Badge variant="emerald">Simulated Digital Wallet</Badge>
           <h1 className="text-2xl font-semibold tracking-tight">
-            {mode === 'login' ? 'Sign in to FinPay' : 'Create your FinPay account'}
+            {mode === 'login' ? 'Welcome back' : 'Create your FinPay account'}
           </h1>
           <p className="text-sm text-zinc-500 dark:text-zinc-400">
             {mode === 'login'
-              ? 'Access your digital wallet, transfers, and live ledger.'
-              : 'Provision a PostgreSQL-backed wallet in seconds.'}
+              ? 'Send, receive, and manage your money effortlessly.'
+              : 'Choose your unique FinPay ID and start in seconds.'}
           </p>
         </div>
 
@@ -202,6 +249,53 @@ export default function AuthPage() {
             </div>
 
             <div className="space-y-1.5">
+              <label htmlFor="reg-finpay-id" className="text-sm font-medium">
+                FinPay ID
+              </label>
+              <div className="relative flex items-center">
+                <AtSign className="absolute left-3 h-4 w-4 text-zinc-400" />
+                <Input
+                  id="reg-finpay-id"
+                  type="text"
+                  autoComplete="username"
+                  placeholder="yourname"
+                  className="pl-9 pr-20 lowercase"
+                  {...registerForm.register('finpayId')}
+                />
+                <span className="absolute right-3 text-xs font-medium text-zinc-400 select-none">
+                  @finpay
+                </span>
+              </div>
+              {checkingId && (
+                <p className="text-xs text-zinc-500 flex items-center gap-1">
+                  <Loader2 className="h-3 w-3 animate-spin" /> Checking availability...
+                </p>
+              )}
+              {!checkingId && availability && (
+                <p
+                  className={`text-xs flex items-center gap-1 ${
+                    availability.available ? 'text-emerald-500' : 'text-rose-500'
+                  }`}
+                >
+                  {availability.available ? (
+                    <>
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      {availability.finpayId} is available
+                    </>
+                  ) : (
+                    <>
+                      <XCircle className="h-3.5 w-3.5" />
+                      {availability.reason || 'Unavailable'}
+                    </>
+                  )}
+                </p>
+              )}
+              {registerForm.formState.errors.finpayId && (
+                <p className="text-xs text-rose-500">{registerForm.formState.errors.finpayId.message}</p>
+              )}
+            </div>
+
+            <div className="space-y-1.5">
               <label htmlFor="reg-email" className="text-sm font-medium">
                 Email
               </label>
@@ -249,7 +343,11 @@ export default function AuthPage() {
               )}
             </div>
 
-            <Button type="submit" className="w-full" disabled={registerForm.formState.isSubmitting}>
+            <Button
+              type="submit"
+              className="w-full"
+              disabled={registerForm.formState.isSubmitting || (availability !== null && !availability.available)}
+            >
               {registerForm.formState.isSubmitting ? 'Creating account...' : 'Create Account'}
             </Button>
           </form>
@@ -257,7 +355,7 @@ export default function AuthPage() {
 
         <div className="flex items-center justify-center gap-2 text-xs text-zinc-500 dark:text-zinc-400 pt-2 border-t border-zinc-200 dark:border-zinc-800">
           <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
-          <span>Educational portfolio platform — simulated payments only.</span>
+          <span>Demonstration app — simulated money only.</span>
         </div>
       </Card>
     </div>

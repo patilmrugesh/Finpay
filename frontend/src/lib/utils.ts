@@ -39,3 +39,19 @@ export function isJwtExpired(token: string): boolean {
   if (!exp) return true;
   return Date.now() >= exp;
 }
+
+export function newIdempotencyKey(): string {
+  return crypto.randomUUID();
+}
+
+export function formatRelativeTime(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  const diffSec = Math.floor((Date.now() - date.getTime()) / 1000);
+  if (diffSec < 60) return 'Just now';
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}h ago`;
+  return date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+}

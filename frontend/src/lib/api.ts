@@ -19,7 +19,30 @@ export interface AuthResponse {
   userId: string;
   email: string;
   fullName: string;
+  finpayId: string;
   role: string;
+}
+
+export interface FinpayIdAvailability {
+  finpayId: string;
+  available: boolean;
+  reason: string | null;
+}
+
+export interface PublicUser {
+  userId: string;
+  fullName: string;
+  finpayId: string;
+}
+
+export interface ContactSummary {
+  userId: string;
+  fullName: string | null;
+  finpayId: string | null;
+  lastAmount: number;
+  lastTransactionType: TransactionType;
+  lastNote: string | null;
+  lastTimestamp: string;
 }
 
 export interface BalanceResponse {
@@ -34,8 +57,12 @@ export interface WalletTransaction {
   transactionType: TransactionType;
   amount: number;
   counterpartyId: string | null;
+  counterpartyUserId: string | null;
+  counterpartyName: string | null;
+  counterpartyFinpayId: string | null;
   description: string | null;
   referenceId: string | null;
+  status: string;
   timestamp: string;
 }
 
@@ -51,8 +78,12 @@ export interface TransferResponse {
   transactionId: string;
   senderUserId: string;
   recipientUserId: string;
+  recipientName: string | null;
+  recipientFinpayId: string | null;
   amount: number;
   senderRemainingBalance: number;
+  note: string | null;
+  referenceId: string | null;
   status: string;
   timestamp: string;
 }
@@ -173,7 +204,7 @@ async function request<T>(
 }
 
 export const finpayApi = {
-  register: (body: { fullName: string; email: string; password: string }) =>
+  register: (body: { fullName: string; email: string; finpayId: string; password: string }) =>
     request<AuthResponse>('/api/auth/register', {
       method: 'POST',
       body: JSON.stringify(body),
@@ -186,6 +217,21 @@ export const finpayApi = {
       body: JSON.stringify(body),
       skipAuthRedirect: true,
     }),
+
+  checkFinpayIdAvailability: (finpayId: string) =>
+    request<FinpayIdAvailability>(
+      `/api/users/availability?finpayId=${encodeURIComponent(finpayId)}`,
+      { skipAuthRedirect: true }
+    ),
+
+  lookupByFinpayId: (finpayId: string, token: string) =>
+    request<PublicUser>(
+      `/api/users/lookup?finpayId=${encodeURIComponent(finpayId)}`,
+      { token }
+    ),
+
+  getMe: (token: string) =>
+    request<AuthResponse>('/api/users/me', { token }),
 
   getBalance: (userId: string, token: string) =>
     request<BalanceResponse>(`/api/wallet/${userId}/balance`, { token }),
@@ -214,7 +260,13 @@ export const finpayApi = {
 
   transfer: (
     userId: string,
-    body: { recipientUserId: string; amount: number; description?: string },
+    body: {
+      recipientUserId?: string;
+      recipientFinpayId?: string;
+      amount: number;
+      note?: string;
+      description?: string;
+    },
     idempotencyKey: string,
     token: string
   ) =>
@@ -224,6 +276,21 @@ export const finpayApi = {
       body: JSON.stringify(body),
       token,
     }),
+
+  getRecentContacts: (userId: string, token: string) =>
+    request<ContactSummary[]>(`/api/wallet/${userId}/contacts`, { token }),
+
+  getConversationHistory: (
+    userId: string,
+    peerUserId: string,
+    page: number,
+    size: number,
+    token: string
+  ) =>
+    request<PageResponse<WalletTransaction>>(
+      `/api/wallet/${userId}/conversations/${peerUserId}?page=${page}&size=${size}`,
+      { token }
+    ),
 
   chargePayment: (
     body: { amount: number; currency: string; paymentMethod: PaymentMethod },

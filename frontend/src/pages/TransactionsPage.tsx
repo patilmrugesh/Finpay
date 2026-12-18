@@ -213,7 +213,20 @@ export default function TransactionsPage() {
                           <td className="px-4 py-3">
                             <Badge variant={isCredit ? 'emerald' : 'indigo'}>{tx.transactionType}</Badge>
                           </td>
-                          <td className="px-4 py-3 max-w-xs truncate">{tx.description || '—'}</td>
+                          <td className="px-4 py-3 max-w-xs">
+                            <div className="truncate font-medium">
+                              {tx.counterpartyName
+                                ? `${tx.transactionType === 'TRANSFER_SENT' ? 'To' : 'From'} ${tx.counterpartyName}`
+                                : tx.description || '—'}
+                            </div>
+                            {(tx.counterpartyFinpayId || (tx.counterpartyName && tx.description)) && (
+                              <div className="text-xs text-zinc-500 truncate">
+                                {tx.counterpartyFinpayId}
+                                {tx.counterpartyFinpayId && tx.description ? ' · ' : ''}
+                                {tx.description}
+                              </div>
+                            )}
+                          </td>
                           <td className="px-4 py-3 font-mono-code text-xs text-zinc-500">
                             {tx.referenceId || tx.id.slice(0, 8)}
                           </td>
@@ -329,6 +342,21 @@ export default function TransactionsPage() {
                     <span className="text-zinc-500">Amount</span>
                     <span className="font-semibold tabular-nums">{formatCurrency(selectedTx.amount)}</span>
                   </div>
+                  {(selectedTx.counterpartyName || selectedTx.counterpartyFinpayId) && (
+                    <div className="p-3 flex justify-between gap-4">
+                      <span className="text-zinc-500">Counterparty</span>
+                      <span className="text-right font-medium">
+                        {selectedTx.counterpartyName || 'FinPay Contact'}
+                        {selectedTx.counterpartyFinpayId ? ` (${selectedTx.counterpartyFinpayId})` : ''}
+                      </span>
+                    </div>
+                  )}
+                  {selectedTx.description && (
+                    <div className="p-3 flex justify-between gap-4">
+                      <span className="text-zinc-500">Note</span>
+                      <span className="text-right">{selectedTx.description}</span>
+                    </div>
+                  )}
                   <div className="p-3 flex justify-between gap-4">
                     <span className="text-zinc-500">Reference ID</span>
                     <span className="font-mono-code text-xs break-all text-right">
