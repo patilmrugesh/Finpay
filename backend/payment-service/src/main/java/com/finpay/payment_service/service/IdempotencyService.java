@@ -6,7 +6,9 @@ import com.finpay.payment_service.repository.IdempotencyRecordRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -20,12 +22,15 @@ import java.util.UUID;
 public class IdempotencyService {
 
     private final IdempotencyRecordRepository repository;
+    private final TransactionTemplate transactionTemplate;
     private final long staleTimeoutSeconds;
 
     public IdempotencyService(
             IdempotencyRecordRepository repository,
+            PlatformTransactionManager transactionManager,
             @Value("${payment.idempotency.stale-timeout-seconds:30}") long staleTimeoutSeconds) {
         this.repository = repository;
+        this.transactionTemplate = new TransactionTemplate(transactionManager);
         this.staleTimeoutSeconds = staleTimeoutSeconds;
     }
 
@@ -58,33 +63,34 @@ public class IdempotencyService {
         }
     }
 
-    @Transactional
     public AcquireResult acquireOrReplay(UUID userId, String operation, String idempotencyKey, String requestHash) {
         LocalDateTime now = LocalDateTime.now();
         Optional<IdempotencyRecord> existingOpt =
                 repository.findByUserIdAndOperationAndIdempotencyKey(userId, operation, idempotencyKey);
 
         if (existingOpt.isPresent()) {
-            return handleExisting(existingOpt.get(), requestHash, now);
+            return transactionTemplate.execute(status -> handleExisting(existingOpt.get(), requestHash, now));
         }
 
         try {
-            IdempotencyRecord record = IdempotencyRecord.builder()
-                    .userId(userId)
-                    .operation(operation)
-                    .idempotencyKey(idempotencyKey)
-                    .requestHash(requestHash)
-                    .status("IN_PROGRESS")
-                    .createdAt(now)
-                    .updatedAt(now)
-                    .build();
-            IdempotencyRecord saved = repository.saveAndFlush(record);
+            IdempotencyRecord saved = transactionTemplate.execute(status -> {
+                IdempotencyRecord record = IdempotencyRecord.builder()
+                        .userId(userId)
+                        .operation(operation)
+                        .idempotencyKey(idempotencyKey)
+                        .requestHash(requestHash)
+                        .status("IN_PROGRESS")
+                        .createdAt(now)
+                        .updatedAt(now)
+                        .build();
+                return repository.saveAndFlush(record);
+            });
             return new Acquired(saved.getId());
         } catch (DataIntegrityViolationException e) {
             IdempotencyRecord raceWinner = repository
                     .findByUserIdAndOperationAndIdempotencyKey(userId, operation, idempotencyKey)
                     .orElseThrow(() -> e);
-            return handleExisting(raceWinner, requestHash, now);
+            return transactionTemplate.execute(status -> handleExisting(raceWinner, requestHash, now));
         }
     }
 

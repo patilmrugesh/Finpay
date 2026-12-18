@@ -1,0 +1,6 @@
+gateway:
+  internal-secret: test-internal-gateway-token
+
+wallet:
+  outbox:
+    poll-interval-ms: 600000
