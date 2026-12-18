@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { AtSign, CheckCircle2, Eye, EyeOff, Loader2, Lock, Mail, ShieldCheck, User, XCircle } from 'lucide-react';
 import { ApiError, FinpayIdAvailability, finpayApi } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
-import { Badge, Button, Card, Input } from '@/components/ui/primitives';
+import { Button, Card, Input } from '@/components/ui/primitives';
 
 const loginSchema = z.object({
   email: z.string().email('Enter a valid email address'),
@@ -111,28 +111,27 @@ export default function AuthPage() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center bg-zinc-50 dark:bg-[#09090b] px-4 py-12">
+    <div className="min-h-screen flex flex-col items-center justify-center bg-[#F7F8FA] dark:bg-[#0F172A] px-4 py-12 text-[#172033] dark:text-slate-100">
       <Link to="/" className="mb-8 flex items-center gap-2.5 font-semibold text-lg tracking-tight">
-        <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500 text-zinc-950 font-bold">
+        <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#2457E7] text-white font-bold text-sm">
           FP
         </span>
         <span>FinPay</span>
       </Link>
 
       <Card className="w-full max-w-md p-6 sm:p-8 space-y-6">
-        <div className="space-y-2 text-center">
-          <Badge variant="emerald">Simulated Digital Wallet</Badge>
+        <div className="space-y-1.5 text-center">
           <h1 className="text-2xl font-semibold tracking-tight">
-            {mode === 'login' ? 'Welcome back' : 'Create your FinPay account'}
+            {mode === 'login' ? 'Sign in to FinPay' : 'Create your FinPay account'}
           </h1>
-          <p className="text-sm text-zinc-500 dark:text-zinc-400">
+          <p className="text-sm text-slate-500 dark:text-slate-400">
             {mode === 'login'
               ? 'Send, receive, and manage your money effortlessly.'
               : 'Choose your unique FinPay ID and start in seconds.'}
           </p>
         </div>
 
-        <div className="grid grid-cols-2 rounded-lg bg-zinc-100 dark:bg-zinc-900 p-1">
+        <div className="grid grid-cols-2 rounded-lg bg-slate-100 dark:bg-slate-800 p-1">
           <button
             type="button"
             onClick={() => {
@@ -141,8 +140,8 @@ export default function AuthPage() {
             }}
             className={`rounded-md py-2 text-sm font-medium transition-colors cursor-pointer ${
               mode === 'login'
-                ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 shadow-xs'
-                : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200'
+                ? 'bg-white dark:bg-[#162033] text-[#172033] dark:text-white shadow-xs'
+                : 'text-slate-500 hover:text-[#172033] dark:hover:text-slate-200'
             }`}
           >
             Sign In
@@ -155,8 +154,8 @@ export default function AuthPage() {
             }}
             className={`rounded-md py-2 text-sm font-medium transition-colors cursor-pointer ${
               mode === 'register'
-                ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 shadow-xs'
-                : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200'
+                ? 'bg-white dark:bg-[#162033] text-[#172033] dark:text-white shadow-xs'
+                : 'text-slate-500 hover:text-[#172033] dark:hover:text-slate-200'
             }`}
           >
             Register
@@ -353,8 +352,8 @@ export default function AuthPage() {
           </form>
         )}
 
-        <div className="flex items-center justify-center gap-2 text-xs text-zinc-500 dark:text-zinc-400 pt-2 border-t border-zinc-200 dark:border-zinc-800">
-          <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
+        <div className="flex items-center justify-center gap-2 text-xs text-slate-500 dark:text-slate-400 pt-2 border-t border-slate-200 dark:border-slate-800">
+          <ShieldCheck className="h-3.5 w-3.5 text-[#2457E7]" />
           <span>Demonstration app — simulated money only.</span>
         </div>
       </Card>

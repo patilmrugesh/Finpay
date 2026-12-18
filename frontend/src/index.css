@@ -1,34 +1,37 @@
 @import "tailwindcss";
 
-@custom-variant dark (&:where(.dark, .dark *));
+@custom-variant dark (&:is(.dark *));
 
 @layer base {
   :root {
-    --bg-canvas: #fafafa;
+    --bg-canvas: #f7f8fa;
     --bg-surface: #ffffff;
-    --bg-surface-2: #f4f4f5;
-    --border-subtle: #e4e4e7;
-    --text-primary: #09090b;
-    --text-secondary: #52525b;
-    --accent-emerald: #10b981;
-    --accent-indigo: #6366f1;
+    --bg-surface-2: #f1f5f9;
+    --border-subtle: #e2e8f0;
+    --text-primary: #172033;
+    --text-secondary: #526077;
+    --accent-primary: #2457e7;
+    --accent-success: #15803d;
+    --accent-error: #dc2626;
   }
 
   .dark {
-    --bg-canvas: #09090b;
-    --bg-surface: #111114;
-    --bg-surface-2: #18181c;
-    --border-subtle: #27272a;
-    --text-primary: #fafafa;
-    --text-secondary: #a1a1aa;
-    --accent-emerald: #10b981;
-    --accent-indigo: #818cf8;
+    --bg-canvas: #0f172a;
+    --bg-surface: #162033;
+    --bg-surface-2: #1e293b;
+    --border-subtle: #293548;
+    --text-primary: #f1f5f9;
+    --text-secondary: #94a3b8;
+    --accent-primary: #4f7df3;
+    --accent-success: #22c55e;
+    --accent-error: #f87171;
   }
 
   body {
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
     background-color: var(--bg-canvas);
     color: var(--text-primary);
+    -webkit-font-smoothing: antialiased;
   }
 }
 

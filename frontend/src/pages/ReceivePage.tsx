@@ -211,7 +211,7 @@ export default function ReceivePage() {
         </p>
       </div>
 
-      <div className="grid grid-cols-2 rounded-xl bg-zinc-100 dark:bg-zinc-900 p-1">
+      <div className="grid grid-cols-2 rounded-xl bg-slate-100 dark:bg-slate-800 p-1">
         <button
           type="button"
           onClick={() => {
@@ -220,8 +220,8 @@ export default function ReceivePage() {
           }}
           className={`rounded-lg py-2 text-sm font-medium transition-colors cursor-pointer ${
             tab === 'my-qr'
-              ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 shadow-xs'
-              : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200'
+              ? 'bg-white dark:bg-[#162033] text-[#172033] dark:text-white shadow-xs'
+              : 'text-slate-500 hover:text-[#172033] dark:hover:text-slate-200'
           }`}
         >
           My QR Code
@@ -231,8 +231,8 @@ export default function ReceivePage() {
           onClick={() => setTab('scan')}
           className={`rounded-lg py-2 text-sm font-medium transition-colors cursor-pointer ${
             tab === 'scan'
-              ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 shadow-xs'
-              : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200'
+              ? 'bg-white dark:bg-[#162033] text-[#172033] dark:text-white shadow-xs'
+              : 'text-slate-500 hover:text-[#172033] dark:hover:text-slate-200'
           }`}
         >
           Scan & Pay
@@ -243,7 +243,7 @@ export default function ReceivePage() {
         <Card className="p-6 sm:p-8 flex flex-col items-center text-center space-y-5">
           <div>
             <div className="font-semibold text-lg">{user?.fullName}</div>
-            <div className="text-sm text-emerald-600 dark:text-emerald-400 font-medium">
+            <div className="text-sm text-[#2457E7] dark:text-blue-400 font-medium">
               {user?.finpayId}
             </div>
           </div>
@@ -316,13 +316,13 @@ export default function ReceivePage() {
           )}
 
           {verifiedRecipient && (
-            <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4 flex items-center justify-between gap-3">
+            <div className="rounded-xl border border-[#2457E7]/30 bg-blue-50/70 dark:bg-blue-950/30 p-4 flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5 font-semibold">
                   <span>{verifiedRecipient.fullName}</span>
-                  <UserCheck className="h-4 w-4 text-emerald-500" />
+                  <UserCheck className="h-4 w-4 text-[#2457E7]" />
                 </div>
-                <div className="text-xs text-zinc-500 dark:text-zinc-400">
+                <div className="text-xs text-slate-500 dark:text-slate-400">
                   {verifiedRecipient.finpayId}
                 </div>
               </div>

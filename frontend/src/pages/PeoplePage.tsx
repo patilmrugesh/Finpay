@@ -109,17 +109,17 @@ export default function PeoplePage() {
         )}
 
         {lookupResult && (
-          <div className="flex items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3.5">
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-[#2457E7]/30 bg-blue-50/70 dark:bg-blue-950/30 p-3.5">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-semibold text-sm">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#2457E7]/15 text-[#2457E7] dark:text-blue-300 font-semibold text-sm">
                 {getInitials(lookupResult.fullName, lookupResult.finpayId)}
               </div>
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5 font-medium truncate">
                   <span>{lookupResult.fullName}</span>
-                  <UserCheck className="h-4 w-4 text-emerald-500 shrink-0" />
+                  <UserCheck className="h-4 w-4 text-[#2457E7] shrink-0" />
                 </div>
-                <div className="text-xs text-zinc-500 dark:text-zinc-400 truncate">
+                <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
                   {lookupResult.finpayId}
                 </div>
               </div>
@@ -130,7 +130,7 @@ export default function PeoplePage() {
               </Button>
               <Button
                 size="sm"
-                variant="secondary"
+                variant="outline"
                 onClick={() => openConversation(lookupResult, false)}
               >
                 Open
@@ -168,7 +168,7 @@ export default function PeoplePage() {
             </div>
           </Card>
         ) : (
-          <Card className="divide-y divide-zinc-200 dark:divide-zinc-800 overflow-hidden">
+          <Card className="divide-y divide-slate-100 dark:divide-slate-800 overflow-hidden">
             {contacts.map((contact: ContactSummary) => {
               const isSent = contact.lastTransactionType === 'TRANSFER_SENT';
               return (
@@ -182,24 +182,24 @@ export default function PeoplePage() {
                       finpayId: contact.finpayId,
                     })
                   }
-                  className="w-full flex items-center justify-between gap-3 p-4 text-left hover:bg-zinc-50 dark:hover:bg-zinc-900/60 transition-colors cursor-pointer"
+                  className="w-full flex items-center justify-between gap-3 p-4 text-left hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors cursor-pointer"
                 >
                   <div className="flex items-center gap-3.5 min-w-0">
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-zinc-100 dark:bg-zinc-800 font-semibold text-sm text-zinc-700 dark:text-zinc-200">
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#2457E7]/10 text-[#2457E7] dark:bg-blue-950/60 dark:text-blue-300 font-semibold text-sm">
                       {getInitials(contact.fullName, contact.finpayId)}
                     </div>
                     <div className="min-w-0 space-y-0.5">
                       <div className="font-medium truncate">
                         {contact.fullName || 'FinPay Contact'}
                       </div>
-                      <div className="text-xs text-zinc-500 dark:text-zinc-400 truncate">
+                      <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
                         {contact.finpayId || 'Legacy contact'}
                       </div>
-                      <div className="flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400 truncate">
+                      <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 truncate">
                         {isSent ? (
-                          <ArrowUpRight className="h-3.5 w-3.5 text-zinc-400 shrink-0" />
+                          <ArrowUpRight className="h-3.5 w-3.5 text-slate-400 shrink-0" />
                         ) : (
-                          <ArrowDownLeft className="h-3.5 w-3.5 text-emerald-500 shrink-0" />
+                          <ArrowDownLeft className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                         )}
                         <span className="truncate">
                           {isSent ? 'You sent' : 'Received'} {formatCurrency(contact.lastAmount)}
@@ -213,10 +213,10 @@ export default function PeoplePage() {
                     </div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
-                    <span className="text-xs text-zinc-400 hidden sm:inline">
+                    <span className="text-xs text-slate-400 hidden sm:inline">
                       {formatRelativeTime(contact.lastTimestamp)}
                     </span>
-                    <ChevronRight className="h-4 w-4 text-zinc-400" />
+                    <ChevronRight className="h-4 w-4 text-slate-400" />
                   </div>
                 </button>
               );

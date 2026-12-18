@@ -38,9 +38,9 @@ export default function SettingsPage() {
             <span className="font-medium">{user?.fullName}</span>
           </div>
           <div className="p-3.5 flex items-center justify-between gap-3">
-            <span className="text-zinc-500">FinPay ID</span>
+            <span className="text-slate-500">FinPay ID</span>
             <div className="flex items-center gap-2">
-              <span className="font-medium text-emerald-600 dark:text-emerald-400">
+              <span className="font-medium text-[#2457E7] dark:text-blue-400">
                 {user?.finpayId || '—'}
               </span>
               {user?.finpayId && (
