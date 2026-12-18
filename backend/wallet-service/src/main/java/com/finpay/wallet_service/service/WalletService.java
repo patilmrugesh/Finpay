@@ -73,13 +73,27 @@ public class WalletService {
         return new BalanceResponse(wallet.getBalance(), wallet.getCurrency());
     }
 
+    private void requirePositiveAmount(BigDecimal amount) {
+        if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException("Transaction amount must be greater than zero");
+        }
+    }
+
+    private void requireActiveWallet(Wallet wallet) {
+        if (wallet.getStatus() != WalletStatus.ACTIVE) {
+            throw new IllegalStateException("Wallet is not active: " + wallet.getStatus());
+        }
+    }
+
     @Transactional
     public TransactionResponse deposit(UUID userId, TransactionRequest request) {
+        requirePositiveAmount(request.amount());
         Wallet wallet = walletRepository.findByUserIdWithLock(userId)
                 .orElseGet(() -> {
                     walletRepository.insertDefaultWalletIfAbsent(UUID.randomUUID(), userId);
                     return getLockedWallet(userId);
                 });
+        requireActiveWallet(wallet);
 
         if (request.referenceId() != null) {
             var existingTx = transactionRepository.findByWalletIdAndReferenceId(wallet.getId(), request.referenceId());
@@ -131,7 +145,9 @@ public class WalletService {
 
     @Transactional
     public TransactionResponse withdraw(UUID userId, TransactionRequest request) {
+        requirePositiveAmount(request.amount());
         Wallet wallet = getLockedWallet(userId);
+        requireActiveWallet(wallet);
 
         if (wallet.getBalance().compareTo(request.amount()) < 0) {
             throw new InsufficientFundsException("Insufficient funds. Available: " + wallet.getBalance());
@@ -173,6 +189,7 @@ public class WalletService {
 
     @Transactional
     public TransferResponse transferFunds(UUID senderUserId, TransferRequest request) {
+        requirePositiveAmount(request.amount());
         if (senderUserId.equals(request.recipientUserId())) {
             throw new IllegalArgumentException("Cannot transfer funds to your own wallet");
         }
@@ -185,6 +202,13 @@ public class WalletService {
 
         Wallet senderWallet = senderUserId.equals(firstId) ? firstWallet : secondWallet;
         Wallet recipientWallet = senderUserId.equals(firstId) ? secondWallet : firstWallet;
+
+        requireActiveWallet(senderWallet);
+        requireActiveWallet(recipientWallet);
+
+        if (!senderWallet.getCurrency().equalsIgnoreCase(recipientWallet.getCurrency())) {
+            throw new IllegalArgumentException("Currency mismatch between sender and recipient wallets");
+        }
 
         if (senderWallet.getBalance().compareTo(request.amount()) < 0) {
             throw new InsufficientFundsException("Insufficient funds. Current balance: " + senderWallet.getBalance());
