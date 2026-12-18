@@ -1,0 +1,19 @@
+spring:
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5439/finpay_auth_db}
+    username: ${SPRING_DATASOURCE_USERNAME:finpay_admin}
+    password: ${SPRING_DATASOURCE_PASSWORD:finpay_secure_password_2026}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+
+jwt:
+  secret: dGVzdC1qd3Qtc2VjcmV0LWtleS1mb3ItdW5pdC10ZXN0cy1vbmx5LTI1Ni1iaXRz
+  expiration: 86400000
+
+gateway:
+  internal-secret: test-internal-gateway-token

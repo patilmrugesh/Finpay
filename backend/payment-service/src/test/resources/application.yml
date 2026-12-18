@@ -1,0 +1,15 @@
+spring:
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5439/finpay_payment_db}
+    username: ${SPRING_DATASOURCE_USERNAME:finpay_admin}
+    password: ${SPRING_DATASOURCE_PASSWORD:finpay_secure_password_2026}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update
+
+services:
+  wallet:
+    url: http://localhost:8084
+  gateway:
+    internal-token: test-internal-gateway-token
